@@ -63,7 +63,10 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 - Hub off: collects and passes, then comes back full and in position just before it starts firing for its shift
   (no more sitting at its spot). With a full hopper and a few seconds to spare (teleop), it pushes loose fuel against
   the side wall in front of its trench, and later sweeps that strip up with one run down the trench lane.
-- Hub on: fires the whole load before going for more (it only leaves early with a stuck ball if a big pile is waiting).
+- Hub on: fires the whole load before going for more (it only leaves early with a stuck ball if a big pile is waiting),
+  and doesn't drive back to shoot just a few balls.
+- Shoots from at least ~2.3 m out (close-up shots bump into each other and miss). While a volley is going it slowly
+  rolls and turns toward the neutral zone, so it's already lined up to go out when the hopper empties.
 - Fires ~2.5 s before its shift starts and keeps firing into the 3 s the hub still counts after it ends.
 - Endgame: plans its last runs so the run, the drive back and the whole volley fit before the buzzer.
 
@@ -84,6 +87,12 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 - Trenches only when the robot fits under the roof. 2910, 1690, 118, 1323, 1360, 5000, 1678 and 5460 go under even when
   full with the hopper down; the intake and hopper are kept down near trenches.
 - Wall, tower and depot cleaning, intake-jam recovery, pin detection, trench back-out.
+
+**Panel**
+- Match clock with a ring for the time left in the period, the score bars, and live stats for the match: fuel scored,
+  accuracy (its own shots that reached the hub), points per minute, average load per volley, volleys and passes.
+- A bar showing where the time went (collecting, driving, shooting, passing, waiting), and a session line (matches
+  played, best, average of the last 10). After a match the box keeps that match's stats.
 
 **Multiplayer**
 - Readies up by itself (never presses Start in a room).
@@ -107,6 +116,7 @@ learned stays in your browser either way.
 
 | Version | What it added | |
 | --- | --- | --- |
+| 2.2.4 | New panel with live match stats; shoots from further out; creeps toward the neutral zone while firing; no small-load trips | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.4.user.js) |
 | 2.2.3 | Empties the hopper before leaving the hub; turrets two full swipes in auto; fuel pushing; better return timing; 1:1 copy fixes | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.3.user.js) |
 | 2.2.2 | Slows down while firing on the move; turret auto: two swipes before the depot, leaves it when empty | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.2.user.js) |
 | 2.2.1 | Same play as 2.1.4 (the record experiments are taken out again) | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.1.user.js) |

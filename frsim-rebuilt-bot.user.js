@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FRSim Rebuilt Learning Bot
 // @namespace    frsim-rebuilt-bot
-// @version      2.2.3
+// @version      2.2.4
 // @description  Drives your robot in FRSim Rebuilt and learns to score more fuel in each shift.
 // @match        https://rebuilt.frsim.com/*
 // @run-at       document-start
@@ -11,7 +11,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '2.2.3';
+  const VERSION = '2.2.4';
   const OTHER_COPY = window.__frsimBot && window.__frsimBot.version !== VERSION ? (window.__frsimBot.version || 'older') : null;
 
   // ---------------------------------------------------------------------------
@@ -1136,6 +1136,7 @@
     B.note = m.replicate ? `Match ${MEM.matches}: ${reward.toFixed(0)} pts replaying ${m.replicate}'s run 1:1${pbText} (the bot's own plan is unchanged)` : m.trial ? `Match ${MEM.matches}: ${reward.toFixed(0)} pts with the strategy from ${m.trial}${pbText} — ${accepted ? 'keeping it' : 'not better, went back'}` :
       accepted ? `Match ${MEM.matches}: ${reward.toFixed(0)} pts${pbText} — beat the plan’s average, keeping the changes` :
       `Match ${MEM.matches}: ${reward.toFixed(0)} pts${pbText}${m.replay ? ' (checking the current plan)' : ' — below the plan’s average, undoing the changes'}`;
+    B.lastStats = m.st ? { ...m.st, prevW: null, flying: null, t: { ...m.st.t }, total: actual, fuel: m.lastFuelPts || 0 } : null;
     B.match = null;
   };
 
@@ -1311,6 +1312,8 @@
       blocker: !!(cfg && cfg.blocker),
     };
     info.moveShoot = info.turret && info.maxShotSpeed >= 2;
+    // closest we like to shoot from: right up against the hub the fuel collides in the air and misses
+    info.minShot = info.minR <= 1.0 ? info.minR + 0.15 : Math.min(Math.max(info.minR + 0.15, 2.3), (info.maxR || 5.5) - 1.2);
     // which end of the robot the shooter faces (the game turns that end to the hub when we press score)
     info.shooterSign = cfg && cfg.shooter && Math.abs(Math.abs(cfg.shooter.yawDeg || 0) - 180) < 45 ? -1 : 1;
     info.mouthHalf = (cfg && cfg.intake && cfg.intake.mouth && cfg.intake.mouth.half && cfg.intake.mouth.half[2]) || 0.3;
@@ -1365,6 +1368,36 @@
     const intakeStalled = B.mode === 'collecting' && rawHop >= cap * 0.7 && now - (B.hopRiseAt || now) > 3000;
     const full = rawHop >= cap * 0.95 || intakeStalled;
     B.fuel = { raw: rawHop, usable: hop, cap, jam: B.jam || 0, full };
+    // match statistics for the panel: fuel fired / passed, volleys and their loads, and where the time goes
+    if (B.match) {
+      const st = B.match.st || (B.match.st = { fired: 0, passed: 0, volleys: 0, loadSum: 0, t: { collect: 0, drive: 0, shoot: 0, pass: 0, wait: 0, other: 0 }, lastT: now, prevHop: rawHop, prevCat: '' });
+      const md = B.mode || '';
+      const cat = /^(shooting|replay: shooting)/.test(md) ? 'shoot' : /pass/.test(md) ? 'pass' : /^(to-hub|lid down)/.test(md) ? 'drive'
+        : /^(waiting|gap|holding|countdown|pre)/.test(md) ? 'wait'
+        : /collect|loop|swipe|sweep|clearing|copying|replaying|pushing|pile|depot|jam/.test(md) ? 'collect' : 'other';
+      const dt = Math.min(250, now - st.lastT); st.lastT = now;
+      if (PLAY_PHASES.includes(ph) && ph !== 'gap') st.t[cat] += dt;
+      // fuel leaving our robot, counted exactly: the game marks each one as "in a robot" then "in the air"
+      const Fw = view.fuel && view.fuel.where && view.fuel.where.length >= view.fuel.count ? view.fuel.where : null;
+      if (Fw) {
+        const prevW = st.prevW;
+        if (prevW && prevW.length === Fw.length) {
+          const fl = st.flying || (st.flying = new Map());
+          for (let k = 0; k < Fw.length; k++) {
+            if (fl.has(k) && prevW[k] === 1 && Fw[k] !== 1) { if (Fw[k] === 3) st.hit = (st.hit || 0) + 1; fl.delete(k); } // our shot landed: in the hub, or a miss
+            if (prevW[k] !== 2 || Fw[k] !== 1) continue;
+            const fx = view.fuel.pos[3 * k], fz = view.fuel.pos[3 * k + 2];
+            if (Math.hypot(fx - me.x, fz - me.z) > 1.3 || !(held.has('Space') || cat === 'shoot' || B.shootSession)) continue; // (not ours, or not a shot/pass)
+            const sA = allianceSign(robot.alliance); // (our wall is at sA * halfX)
+            if (cat !== 'pass' && (me.x - sA * FIELD.halfX) * -sA < ZONE_DEPTH + 0.3) { st.fired++; fl.set(k, now); } else st.passed++;
+          }
+          for (const [k, t0] of fl) if (now - t0 > 5000) fl.delete(k); // (lost track: counted as a miss)
+        }
+        st.prevW = Uint8Array.from(Fw);
+      } else if (rawHop < st.prevHop) { const d = st.prevHop - rawHop; if (cat === 'pass') st.passed += d; else if (cat === 'shoot' || held.has('Space')) st.fired += d; }
+      if (cat === 'shoot' && st.prevCat !== 'shoot') { st.volleys++; st.loadSum += rawHop; }
+      st.prevHop = rawHop; st.prevCat = cat;
+    }
     // Route over the bumps instead of the trenches when we won't fit: robots that are too tall, and
     // net-topped hoppers once they're well filled (hard-topped ones like 2910 still fit when full).
     const wasNoTrench = B.noTrench;
@@ -1479,7 +1512,7 @@
     const hub = hubOf(robot.alliance);
     const s = allianceSign(robot.alliance), wallX = s * FIELD.halfX, inward = -s;
     const depth = (me.x - wallX) * inward; // metres from our wall
-    const PS = { ...P, shootDist: clamp(P.shootDist, info.minR + 0.3, info.maxR - 0.6) }; // fit this robot's range
+    const PS = { ...P, shootDist: clamp(P.shootDist, info.minShot + 0.15, info.maxR - 0.6) }; // fit this robot's range
     // where we may pass from: the neutral zone. Chassis-aimed robots also keep out of the hub's shadow;
     // turrets aim themselves. Once a pass has started, small drifts don't cancel it (no back-and-forth).
     const midPass = B.mode === 'passing';
@@ -1498,8 +1531,12 @@
       let ez = clamp(me.z, -FIELD.halfZ + info.halfW + 0.12, FIELD.halfZ - info.halfW - 0.12);
       if (Math.abs(ez) < 1.25) ez = (ez >= 0 ? 1 : -1) * 1.8; // the hub is in the way: the bump beside it
       const q = { x: wallX + inward * (ZONE_DEPTH - 0.62), z: ez };
+      { // not too close to the hub: step back toward our wall until we're at a comfortable distance
+        const rMin = info.minShot + 0.15, need = Math.sqrt(Math.max(0, rMin * rMin - ez * ez));
+        if (Math.abs(q.x - hub.x) < need) q.x = hub.x + s * need;
+      }
       const dq = Math.hypot(q.x - hub.x, q.z - hub.z), dIn = Math.hypot(q.x - me.x, q.z - me.z);
-      if (dq > info.minR + 0.3 && dq < info.maxR - 0.6 && !robotNear(q.x, q.z, 1.0) && dIn < spotNow.d - 0.3) spotNow = { ...q, d: dIn };
+      if (dq > info.minShot && dq < info.maxR - 0.6 && !robotNear(q.x, q.z, 1.0) && dIn < spotNow.d - 0.3) spotNow = { ...q, d: dIn };
     }
     if (pro && pro.shots && pro.shots.length && view.phase !== 'auto') {
       // shoot from the nearest spot the pros shot from (inside our zone and in our range)
@@ -1517,7 +1554,7 @@
       let qx = (me.x - wallX) * inward > maxDepth ? wallX + inward * maxDepth : me.x;
       let qz = clamp(me.z, -FIELD.halfZ + 0.6, FIELD.halfZ - 0.6);
       let dx = qx - hub.x, dz = qz - hub.z, dd = Math.hypot(dx, dz) || 1;
-      const rWant = clamp(dd, info.minR + 0.4, info.maxR - 0.7);
+      const rWant = clamp(dd, info.minShot + 0.25, info.maxR - 0.7);
       qx = hub.x + (dx / dd) * rWant; qz = hub.z + (dz / dd) * rWant;
       if ((qx - wallX) * inward > maxDepth) qx = wallX + inward * maxDepth; // keep it inside the zone
       spotNow = { x: qx, z: qz, d: Math.hypot(qx - me.x, qz - me.z) };
@@ -1599,7 +1636,7 @@
     const defenseOnly = bumpOnly || (SETTINGS.defenseOnly && B.multiplayer && foes.length > 0 && view.phase !== 'auto');
     // defend right up until 2 seconds before our shift, then come back
     const dHub0 = Math.hypot(hub.x - me.x, hub.z - me.z);
-    const inRangeNowEarly = dHub0 > info.minR + 0.15 && dHub0 < info.maxR - 0.4 && depth < ZONE_DEPTH - 0.5;
+    const inRangeNowEarly = dHub0 > info.minShot && dHub0 < info.maxR - 0.4 && depth < ZONE_DEPTH - 0.5;
     const graceShooting = inGrace && hop > 0 && (/^shooting/.test(B.mode || '') || inRangeNowEarly);
     // normal play: fill the hopper first, then defend (and come back full to score). "Full enough" = full,
     // or 60%+ and the intake has stopped finding fuel for 2.5 s (a picked-over field may never fill a big hopper)
@@ -1628,7 +1665,7 @@
 
     const dHubNow = Math.hypot(hub.x - me.x, hub.z - me.z);
     const inOurZone = depth < ZONE_DEPTH - 0.5; // whole robot inside our alliance zone (else the game makes it a pass)
-    const inRangeNow = dHubNow > info.minR + 0.15 && dHubNow < info.maxR - 0.4 && inOurZone;
+    const inRangeNow = dHubNow > info.minShot && dHubNow < info.maxR - 0.4 && inOurZone;
     // AUTO: keep the preload, go fill up from the centre first, then shoot the whole load after each swipe
     // (each straight run through the centre ends by setting autoNeedShoot once the hopper is mostly full)
     if (hop === 0) { B.autoNeedShoot = false; B.topOffWorth = true; B.deadlineShoot = false; if (B.hadFuel) B.cycleStart = now; B.hadFuel = false; } else B.hadFuel = true; // a new cycle starts when we're empty
@@ -1642,9 +1679,9 @@
     const goShoot = !turretSweep && !defendNow && !wantPass && !passing && hop > 0 && (autoShoot || graceShooting ||
       (fullEarly && reloading && timeToDepart <= 0.6) || // full and it's time: head in, get set to fire
       (timing.active && view.phase !== 'auto' && (hop >= minLoad || full ||
-        (B.noRunSince && now - B.noRunSince > 2500 && hop >= 4) || // (nothing left worth collecting: shoot what we have)
+        (B.noRunSince && now - B.noRunSince > 2500 && hop >= Math.max(8, cap * 0.35)) || // (nothing left worth collecting: shoot what we have)
         B.mode === 'shooting' || B.mode === 'shooting on the move' || // keep going once a volley has started
-        (!info.dumper && B.topOffWorth === false && hop >= Math.max(4, cap * 0.3)) || (B.deadlineShoot && hop >= 1) ||
+        (!info.dumper && B.topOffWorth === false && hop >= Math.max(8, cap * 0.5)) || (B.deadlineShoot && hop >= 1) ||
         (B.mode === 'to-hub' && hop >= 3) ||
         (view.phase === 'endgame' && hop >= 3 && (view.clock || 0) < travelTight + fireTime + 0.2 && !(B.task && B.task.type === 'run')) ||
         (timing.untilInactive < travelTight + fireTime + 0.6 && hop >= 3))) ||
@@ -2065,7 +2102,7 @@
       const distHub = Math.hypot(hub.x - me.x, hub.z - me.z);
       const behind0 = inOurZone;
       const fireOK = timing.active || inGrace || (offShift && view.phase !== 'auto' && timing.untilActive <= P.preFire);
-      const turretHere = info.turretPlay && fireOK && behind0 && distHub > info.minR + 0.15 && distHub < info.maxR - 0.4;
+      const turretHere = info.turretPlay && fireOK && behind0 && distHub > info.minShot && distHub < info.maxR - 0.4;
       if (turretHere && !B.turretStop) B.turretStop = { x: me.x + (me.vx || 0) * 0.25, z: me.z + (me.vz || 0) * 0.25 };
       if (!turretHere) B.turretStop = null;
       const spot = B.turretStop || spotNow; // a turret aims itself, so any in-range spot will do
@@ -2073,14 +2110,14 @@
       const behindHub = inOurZone; // inside our alliance zone
       // with a stockpile in our zone, shoot from wherever we picked it up (as long as it's in range), like the pros
       const harvesting = timing.active && view.phase !== 'auto' && (B.zoneFuel || 0) >= 15;
-      const inRange = distHub > info.minR + 0.15 && distHub < (harvesting ? info.maxR - 0.7 : Math.min(PS.shootDist + 0.8, info.maxR - 0.3)) && behindHub;
-      const inRangeWide = distHub > info.minR + 0.15 && distHub < info.maxR - 0.4 && behindHub; // anywhere the shooter can reach
+      const inRange = distHub > info.minShot && distHub < (harvesting ? info.maxR - 0.7 : Math.min(PS.shootDist + 0.8, info.maxR - 0.3)) && behindHub;
+      const inRangeWide = distHub > info.minShot && distHub < info.maxR - 0.4 && behindHub; // anywhere the shooter can reach
       const atSpot = r.dGoal < 0.4 || (r.dGoal < 0.8 && speed < 0.3) || (fireOK && inRange && !info.turretPlay) ||
         (B.turretStop && speed < 0.5);
       if (atSpot) {
         if (fireOK) { // hub on, or about to come on: start the volley so the first fuel lands as it lights up
           if (view.phase === 'auto' && !/^shooting/.test(B.mode || '')) B.autoVolleys = (B.autoVolleys || 0) + 1; // a new volley
-          if (!B.shootSession) { B.shootSession = true; B.jam = 0; B.shootHop = rawHop; B.shotProgress = now; B.pulses = 0; }
+          if (!B.shootSession) { B.shootSession = true; B.jam = 0; B.shootHop = rawHop; B.shotProgress = now; B.pulses = 0; B.shootStartHop = rawHop; B.creepOff = false; }
           B.mode = 'shooting';
           if (rawHop < B.shootHop) { B.shootHop = rawHop; B.shotProgress = now; B.pulses = 0; }
           // If fuel stops coming out, re-tap score. Robots with a squeezing hopper also get a short
@@ -2106,6 +2143,23 @@
           }
           axis('fwd', 0, 'KeyW', 'KeyS'); axis('side', 0, 'KeyD', 'KeyA'); axis('rot', 0, 'KeyJ', 'KeyL');
           { const ty = turretChassisYaw(hub.x, hub.z); if (ty != null) drive(0, 0, ty, yaw, sx); } // limited turret: point its swing at the hub
+          // Get ready for the trip out while the volley goes: creep toward the bump we'll leave over (staying in our
+          // zone and a comfortable distance from the hub); turrets also turn the intake slowly toward the neutral zone.
+          // If the shots stop while we creep (some shooters only fire standing still), stop creeping for this volley.
+          if (fireOK && rawHop < (B.shootStartHop || rawHop) - 3 && !B.creepOff && !(robot.gate && robot.gate.range)) {
+            if (now - B.shotProgress > 450) B.creepOff = true;
+            const side = me.z >= 0 ? 1 : -1, bx = -s * 1.2, bz = side * 1.85, bl = Math.hypot(bx, bz);
+            const rr = info.minShot + 0.25, ex0 = { x: hub.x + (bx / bl) * rr, z: hub.z + (bz / bl) * rr };
+            const ex = ex0.x - me.x, ez = ex0.z - me.z, ed = Math.hypot(ex, ez);
+            if (!B.creepOff && ed > 0.25 && (ex0.x - wallX) * inward < ZONE_DEPTH - 0.6) {
+              const c = info.turretPlay ? 0.1 : 0.12;
+              axis('fwd', (ex / ed) * c * sx, 'KeyW', 'KeyS'); axis('side', (ez / ed) * c * sx, 'KeyD', 'KeyA');
+            }
+            if (info.turretPlay && info.turretHalfArc == null) { // turn the intake toward the neutral zone, slowly
+              const out = yawToFace(inward, 0, mouthSign), e2 = wrap(out - yaw);
+              if (Math.abs(e2) > 0.15) drive(0, 0, wrap(yaw + clamp(e2, -0.2, 0.2)), yaw, sx);
+            }
+          }
           setLid(false); // lid down while shooting: it feeds the shooter faster
           if (!info.turretPlay && speed > 0.7) { // came in fast: brake rather than coast past the spot
             const vm = Math.max(3, B.vmax || 4);
@@ -2620,6 +2674,34 @@
       font:12.5px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;backdrop-filter:blur(10px);
       user-select:none;overflow:hidden;transition:width .2s;display:flex;flex-direction:column;max-height:min(calc(100vh - 88px), 80vh)}
     .card.red{--accent:#ff5d6c}
+    .card{background:radial-gradient(130% 55% at 0% 0%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 60%),radial-gradient(90% 40% at 100% 100%,#7c3aed14,transparent 70%),var(--bg);
+      box-shadow:0 22px 60px #000a,0 0 0 1px #ffffff0a inset,0 0 28px color-mix(in srgb,var(--accent) 14%,transparent)}
+    .box{background:linear-gradient(180deg,#ffffff08,#ffffff00 55%),var(--panel)}
+    .big{background:linear-gradient(90deg,#fff,color-mix(in srgb,var(--accent) 70%,#fff));-webkit-background-clip:text;background-clip:text;color:transparent}
+    .switch.on{border-color:color-mix(in srgb,var(--good) 45%,var(--line));box-shadow:0 0 18px #34d39922}
+    .ringbox{display:grid;place-items:center;min-width:96px;padding:6px}
+    .ringbox>*{grid-area:1/1}
+    svg.ring{width:82px;height:82px;transform:rotate(-90deg)}
+    .ring-bg{fill:none;stroke:#ffffff10;stroke-width:5}
+    .ring-fg{fill:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round;transition:stroke-dashoffset .5s;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--accent) 70%,transparent))}
+    .ringbox .clock{font-size:19px;text-align:center}.ringbox .clock small{text-align:center;font-size:9.5px;margin-top:3px}
+    .meter>div{position:relative;box-shadow:0 0 10px #f59e0b55}
+    .meter>div::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(-45deg,#ffffff26 0 6px,transparent 6px 12px);background-size:17px 17px;animation:stripes 1s linear infinite}
+    @keyframes stripes{to{background-position:17px 0}}
+    .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+    .tile{background:#0b0f19b3;border:1px solid var(--line);border-radius:10px;padding:7px 8px;min-width:0}
+    .tile b{display:block;font:800 16px/1.15 system-ui;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .tile span{display:block;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.45px;margin-top:2px;white-space:nowrap}
+    .tile.hero{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 16%,transparent),#0b0f19b3)}
+    .tile.hero b{color:color-mix(in srgb,var(--accent) 65%,#fff)}
+    .split{display:flex;height:9px;border-radius:99px;overflow:hidden;margin-top:9px;background:#0b0f19;border:1px solid var(--line)}
+    .split i{display:block;height:100%;transition:width .4s}
+    .c-collect{background:#60a5fa}.c-drive{background:#a78bfa}.c-shoot{background:#34d399}.c-pass{background:#fbbf24}.c-wait{background:#64748b}.c-other{background:#2b3854}
+    .legend{display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:6px;font-size:10px;color:var(--muted)}
+    .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+    .legend b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+    .session{margin-top:7px;font-size:10.5px;color:var(--muted)} .session b{color:var(--text)}
+    .livedot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--good);margin-right:5px;box-shadow:0 0 8px var(--good);animation:pulse 1.2s infinite}
     .head{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:grab;background:linear-gradient(180deg,#ffffff08,transparent);border-bottom:1px solid var(--line)}
     .head:active{cursor:grabbing}
     .logo{width:22px;height:22px;border-radius:7px;background:var(--accent);display:grid;place-items:center;box-shadow:0 0 14px color-mix(in srgb,var(--accent) 60%,transparent)}
@@ -2631,7 +2713,7 @@
     .icon:hover{background:#ffffff12;color:var(--text)}
     .body{padding:12px;display:grid;gap:10px;overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#33405c transparent}
     .row{display:flex;align-items:center;gap:8px}
-    .switch{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+    .switch{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
     .switch:hover{border-color:#3a4766}
     .knob{width:38px;height:22px;border-radius:99px;background:#33405c;position:relative;transition:background .2s;flex:none}
     .knob::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px #0006}
@@ -2655,7 +2737,7 @@
     .spread{display:flex;justify-content:space-between;align-items:baseline}
     .num{font-variant-numeric:tabular-nums;font-weight:600}
     .big{font:800 24px/1 system-ui;font-variant-numeric:tabular-nums}
-    .bars{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;align-items:end;height:58px;margin-top:6px}
+    .bars{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;align-items:end;height:66px;margin-top:6px;padding-bottom:2px}
     .bar{display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end}
     .bar div{width:100%;border-radius:4px 4px 2px 2px;background:#2b3854;min-height:3px;transition:height .3s}
     .bar.cur div{background:var(--accent)} .bar.done div{background:color-mix(in srgb,var(--accent) 55%,#2b3854)}
@@ -2726,7 +2808,8 @@
                 <span class="pill" data-e="hub"><i></i><span></span></span>
               </div>
             </div>
-            <div class="box" style="min-width:86px;display:flex;flex-direction:column;justify-content:center">
+            <div class="box ringbox">
+              <svg class="ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" class="ring-bg"/><circle cx="32" cy="32" r="28" class="ring-fg" data-e="ring" stroke-dasharray="175.9" stroke-dashoffset="175.9"/></svg>
               <div class="clock" data-e="clock">--<small>left in phase</small></div>
             </div>
           </div>
@@ -2751,6 +2834,21 @@
           <div class="box">
             <div class="spread"><span class="lbl" data-e="scorelbl">Our score</span><span class="big" data-e="score">0</span></div>
             <div class="bars" data-e="bars">${BAR_PHASES.map((p) => `<div class="bar" data-p="${p}"><em>0</em><div style="height:3px"></div><span>${BAR_SHORT[p]}</span></div>`).join('')}</div>
+          </div>
+
+          <div class="box stats">
+            <div class="spread"><span class="lbl" data-e="statlbl">This match</span><span class="muted" data-e="statmeta"></span></div>
+            <div class="tiles">
+              <div class="tile hero"><b data-e="st_scored">–</b><span>Fuel scored</span></div>
+              <div class="tile"><b data-e="st_acc">–</b><span>Accuracy</span></div>
+              <div class="tile"><b data-e="st_ppm">–</b><span>Points / min</span></div>
+              <div class="tile"><b data-e="st_load">–</b><span>Avg load</span></div>
+              <div class="tile"><b data-e="st_volleys">–</b><span>Volleys</span></div>
+              <div class="tile"><b data-e="st_passed">–</b><span>Passed</span></div>
+            </div>
+            <div class="split" data-e="split"></div>
+            <div class="legend">${[['collect', 'Collect'], ['drive', 'Drive'], ['shoot', 'Shoot'], ['pass', 'Pass'], ['wait', 'Wait']].map(([k, l]) => `<span><i class="c-${k}"></i>${l} <b data-e="sp_${k}">0%</b></span>`).join('')}</div>
+            <div class="session" data-e="session"></div>
           </div>
 
           <div class="box">
@@ -2990,7 +3088,7 @@
     // hopper
     const hop = robot ? robot.hopperFuel || 0 : 0, cap = robot ? robot.hopperCapacity || 0 : 0;
     const jam = B.fuel && B.fuel.jam ? B.fuel.jam : 0;
-    els.hoptext.textContent = `${hop} / ${cap}${jam ? ` · ${jam} jammed` : ''}${B.fuel && B.fuel.full ? ' · full' : ''}`;
+    els.hoptext.textContent = `${hop} / ${Math.max(cap, hop)}${jam ? ` · ${jam} jammed` : ''}${B.fuel && B.fuel.full ? ' · full' : ''}`;
     els.hop.style.width = cap ? Math.min(100, (hop / cap) * 100) + '%' : '0%';
 
     // per-phase points
@@ -3001,6 +3099,34 @@
     els.score.textContent = scNow && typeof scNow.total === 'number' ? scNow.total : total;
     if (els.scorelbl) els.scorelbl.textContent = scNow ? (B.robotsSeen ? 'Alliance score' : 'Our score') + ` · fuel ${total}` : 'Last match · fuel';
     els.minscore.textContent = total ? `${total} pts` : '';
+
+    // phase ring around the clock: how much of this phase is left
+    if (els.ring) {
+      const pd = view && PHASE_T[view.phase] ? PHASE_T[view.phase][1] : view && view.phase === 'countdown' ? 3 : null;
+      const frac = pd && clk != null ? Math.max(0, Math.min(1, (view.clock || 0) / pd)) : 0;
+      els.ring.setAttribute('stroke-dashoffset', (175.9 * (1 - frac)).toFixed(1));
+    }
+    // match statistics (live during a match, the last match's afterwards)
+    if (els.st_scored) {
+      const st = m && m.st ? m.st : B.lastStats;
+      els.statlbl.textContent = m && m.st ? 'This match' : 'Last match';
+      const live = !!(m && m.st);
+      const fuelNow = live ? (scNow ? fuelPoints(scNow) : m.lastFuelPts || 0) : st ? st.fuel || 0 : 0;
+      const ptsNow = live ? (scNow && typeof scNow.total === 'number' ? scNow.total : total) : st ? st.total || 0 : 0;
+      const tSum = st ? Object.values(st.t).reduce((a, b2) => a + b2, 0) : 0;
+      const f = (v, d = 0) => (v == null || !isFinite(v) ? '–' : v.toFixed(d));
+      els.st_scored.textContent = st ? fuelNow : '–';
+      const landed = st ? st.fired - (st.flying ? st.flying.size : 0) : 0; // (shots still in the air aren't judged yet)
+      els.st_acc.textContent = st && landed >= 5 ? f(Math.min(100, ((st.hit || 0) / landed) * 100)) + '%' : '–';
+      els.st_ppm.textContent = st && tSum > 5000 ? f(ptsNow / (tSum / 60000)) : '–';
+      els.st_load.textContent = st && st.volleys ? f(st.loadSum / st.volleys) : '–';
+      els.st_volleys.textContent = st ? st.volleys : '–';
+      els.st_passed.textContent = st ? st.passed : '–';
+      els.statmeta.innerHTML = live ? '<span class="livedot"></span>live' : st ? `${ptsNow} pts` : '';
+      const order = ['collect', 'drive', 'shoot', 'pass', 'wait', 'other'];
+      els.split.innerHTML = st && tSum > 0 ? order.map((k) => `<i class="c-${k}" style="width:${((st.t[k] / tSum) * 100).toFixed(1)}%" title="${k}"></i>`).join('') : '';
+      for (const k of ['collect', 'drive', 'shoot', 'pass', 'wait']) if (els['sp_' + k]) els['sp_' + k].textContent = st && tSum > 0 ? Math.round((st.t[k] / tSum) * 100) + '%' : '0%';
+    }
     const maxG = Math.max(10, ...BAR_PHASES.map((p) => gains[p] || 0));
     const curIdx = view ? BAR_PHASES.indexOf(view.phase) : -1;
     els.bars.querySelectorAll('.bar').forEach((b, i) => {
@@ -3035,6 +3161,10 @@
     if (els.prosmeta) els.prosmeta.textContent = cp ? `learned ${cp.from.length} run${cp.from.length === 1 ? '' : 's'}${cp.track ? ' · 1:1 ready' : ''}` : robot ? 'not yet for ' + robot.team : '';
     // "best match" only changes when a match beats it; "plan avg" is how the current plan has been scoring lately
     const replaying = SETTINGS.replicatePros && !B.multiplayer && cp && cp.track;
+    if (els.session) {
+      const R = MEM.history.filter(sameMode).slice(-10).map((h) => h.reward);
+      els.session.innerHTML = nMode ? `Session · <b>${nMode}</b> match${nMode === 1 ? '' : 'es'} · best <b>${pbv ? Math.round(pbv) : '–'}</b> · last 10 avg <b>${R.length ? Math.round(R.reduce((a, b2) => a + b2, 0) / R.length) : '–'}</b>` : '';
+    }
     els.learnmeta.textContent = (replaying ? `📼 replaying ${cp.trackBy || 'a pro'} 1:1 · ` : cp ? '📼 learned from pros · ' : '') + (nMode
       ? `${modeName} · ${nMode} match${nMode === 1 ? '' : 'es'} · best match ${pbv ? Math.round(pbv) : '–'} · plan avg ${LSP.best.avg == null ? '–' : Math.round(LSP.best.avg)}`
       : `${modeName} · no matches yet`);
