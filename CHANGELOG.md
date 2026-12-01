@@ -1,0 +1,118 @@
+# Update log
+
+What changed in each version of the FRSim Rebuilt Bot, newest first.
+
+To install any version (including older ones, to go back), use the links in the
+[README](README.md#going-back-to-an-earlier-version). What the bot has learned stays in your browser when you switch.
+
+---
+
+## 2.2.5 — 1 December 2026
+
+**Panel**
+- New compact panel, about half the height. The on/off switch sits in the title bar. Below it is one strip with the
+  clock, what the bot is doing, the hub, the score and the hopper.
+- Everything else is in three tabs: **Match** (live stats), **Learn** (learn from the pros, learning chart, post high
+  score) and **Options** (switches, export / import / reset).
+
+**Turrets**
+- Hold score down the whole time they're in range with fuel aboard, instead of pressing and releasing it.
+- Fire on the move faster: up to each robot's own shoot-on-the-move speed from the game (1690 and 4414 drive at
+  about 80–85% of top speed while firing, up from about 45%). Robots the game slows down while score is held
+  (118, 971, 2056) push the keys further to make up for it.
+- Hold their heading while firing or passing and only turn when the intake is well off course. Every swing of the
+  chassis made the turret chase its aim and the feeder (the dye rotor) stop and start.
+- Far fewer false jams: the bot now watches fuel actually leaving and coming in. Firing while collecting keeps the
+  hopper count flat, which used to look like a jam.
+- Cleaning their own zone with the hub on, they keep sweeping and firing until the hopper is nearly full, instead
+  of stopping for a standing volley every few balls. When the fuel is lined up along the back wall, they take one
+  fast run down the wall.
+
+**Fixes**
+- If you picked a different robot (or alliance) after opening Singleplayer, the match was played with the first
+  robot's plan and learned under that robot. It now uses the robot you picked.
+
+## 2.2.4 — 30 November 2026
+
+- New panel look with live match stats: fuel scored, accuracy (the bot's own shots that went in), points per
+  minute, average load per volley, volleys and passes. Also a bar showing where the time went (collecting, driving,
+  shooting, passing, waiting) and a session line (matches, best, average of the last 10).
+- Shoots from at least about 2.3 m out: close-up shots bumped into each other and missed.
+- While a volley is going it slowly rolls and turns toward the neutral zone, so it's ready to head out when the
+  hopper is empty.
+- No more trips back to the hub with only a few balls.
+
+## 2.2.3 — 27 November 2026
+
+- Hub on: fires the whole load before going for more. It only leaves early with a stuck ball if a big pile is
+  waiting nearby.
+- Auto: turrets come back full too (4414 does two near-full swipes).
+- Better return timing: arrives just before its shift starts firing instead of sitting at its spot for seconds.
+- Fuel pushing (teleop): with a full hopper and time to spare while the hub is off, it pushes loose fuel against the
+  side wall in front of its trench, then sweeps that strip up later with one run down the trench lane.
+- Copy the pros (1:1): skips a pro's firing stop when there's nothing to fire, and steers toward fuel near their
+  path.
+
+## 2.2.2 — 27 November 2026
+
+- Slows down while firing at the hub on the move, so the shots land.
+- Turret auto: each volley is counted once (it used to head for the depot after one swipe), and it leaves the depot
+  once the depot is empty.
+
+## 2.2.1 — 27 November 2026
+
+- Back to 2.1.4's play: the 2.2.0 record experiments are taken out again. (2.2.0 is still available to install.)
+
+## 2.2.0 — 27 November 2026 (experimental)
+
+- Bigger loads: goes in when the hopper is full or topping up stops paying off.
+- Hub off: drops full loads in one pile beside its shooting spot, then sweeps and shoots it when the hub comes on.
+
+## 2.1.4 — 27 November 2026
+
+- A match the bot drove (even part of) is never posted to the leaderboard, and its replay isn't uploaded. Matches
+  you drive with the bot off post as normal.
+- Every version is kept in `versions/` with one-click install links in the README.
+
+## 2.1.3 — 27 November 2026
+
+- 5460 plays as a dumper: comes back full, stops at the hub and dumps. Its turret is only used to aim.
+
+## 2.1.2 — 27 November 2026
+
+- Expandable hoppers (1678 and 5460): the lid goes up while collecting (5460 holds 69) and comes down before
+  shooting. The bot keeps to the bump while the lid is up.
+- Learns how much each hopper really holds, so a full hopper is no longer mistaken for an intake jam.
+
+## 2.1.1 — 27 November 2026
+
+- Copy the pros (1:1) follows the pro's path by progress instead of the clock. It stands and fires where they did.
+
+## 2.1.0 — 27 November 2026
+
+- Turning that works with the game's turn ramp (no more spinning past the heading).
+- Auto: dumpers come back full; turrets do two swipes, then shoot on the move to the depot. Singleplayer uses the
+  whole centre pile.
+- Teleop: tops up only while it pays off; plans its last runs to fit before the buzzer.
+- Collects behind the other hub and down the trench lanes in singleplayer; slides along the back wall; keeps clear
+  of the tower.
+- Reads robot types from the game: expandable hoppers, dumpers, and turrets with a limited swing (971, 118, 5460).
+- Copy the pros (1:1) replays the best learned run.
+- Fixes: volleys stopping early, false "intake jammed", sitting on fuel it can't pick up.
+
+## 2.0.1 — 26 November 2026
+
+- Detects Ranked from the game itself and switches off. (The on-screen text check could miss ranked matches.)
+
+## 2.0.0 — 26 November 2026
+
+- Collects like the pros: straight runs through the fuel at full speed, chosen by fuel per second.
+- Shoots from just inside its zone where it crosses in, aims on the way, brakes on arrival.
+- "Learn from the pros" box: Leaderboard, Upload replays, Saved.
+- "Post high score to GitHub" button.
+- 2910, 1690, 118, 1323, 1360, 5000, 1678 and 5460 go under the trench even when full.
+
+## 1.9.0 — 26 November 2026
+
+- First version on GitHub: drives your robot, learns per robot and per robot type, learns from leaderboard replays,
+  and switches itself off in Ranked.

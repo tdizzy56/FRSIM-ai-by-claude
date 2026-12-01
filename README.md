@@ -4,6 +4,8 @@ A [Violentmonkey](https://violentmonkey.github.io/) userscript that drives your 
 [FRSim Rebuilt](https://rebuilt.frsim.com/), learns from every match, and can learn from the
 leaderboard's best players.
 
+**What's new:** see the [update log](CHANGELOG.md) for what changed in each version.
+
 ## Install
 
 1. Install Violentmonkey in your browser.
@@ -125,6 +127,8 @@ Every released version is kept in [`versions/`](versions). To switch, click its 
 **Install** in Violentmonkey (it replaces the version you have; confirm if it says the one you're installing is older).
 To come back to the newest, install [`frsim-rebuilt-bot.user.js`](frsim-rebuilt-bot.user.js) again. What the bot has
 learned stays in your browser either way.
+
+Full details for each version are in the [update log](CHANGELOG.md).
 
 | Version | What it added | |
 | --- | --- | --- |
