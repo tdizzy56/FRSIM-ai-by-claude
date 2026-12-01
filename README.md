@@ -102,6 +102,24 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 - Uses the robot you pick on the menu for that match's plan and learning (before 2.2.5, changing robot after opening
   Singleplayer could file the match under the robot that was showing first).
 
+**Difficulty** (Options tab)
+
+| | Rookie | Amateur | Pro | Max |
+| --- | --- | --- | --- | --- |
+| Top speed | about half | about 60% | 85% | full |
+| Turning | slow | slower | a bit slower | full |
+| Pause before each new move | ~0.8 s | ~0.5 s | ~0.2 s | none |
+| Goes to shoot at | half full | two-thirds full | its usual load | its usual load |
+| Turrets fire on the move | no, stop to shoot | no, stop to shoot | yes | yes |
+| Passing | no | yes | yes | yes |
+| Trenches | no, bumps only | yes | yes | yes |
+| Clears piles / pushes fuel | no | no | clears piles | both |
+
+- Max is the full bot (the default). Only Max matches teach the bot, count as your personal best and can be posted
+  to GitHub; every other level keeps its own best and its own points curve in the Graphs tab.
+- Changing the difficulty mid-match takes effect right away, but that match then doesn't count for learning or a best.
+- It never slows down in or near a trench, or while getting itself unstuck.
+
 **Panel**
 - Compact: the ON/OFF button sits in the title bar; below it the clock (a ring for the time left in the period),
   what it's doing, the hub, the score and the hopper. Everything else is in four tabs:
@@ -116,8 +134,8 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
     - *Fuel per volley*: how full the hopper was each time it started firing (hover for how many went in).
     - *Recent matches*: your last 15 scores with that robot, latest highlighted (also on a 1300 scale).
   - *Learn*: learn from the pros, the learning chart, what it has learned, post high score.
-  - *Options*: buttons that light up when they're on (copy the pros, auto-replay, try new ideas, defense modes,
-    auto ready-up) and export / import / reset.
+  - *Options*: the difficulty, buttons that light up when they're on (copy the pros, auto-replay, try new ideas,
+    defense modes, auto ready-up) and export / import / reset.
 
 **Multiplayer**
 - Readies up by itself (never presses Start in a room).
@@ -143,6 +161,7 @@ Full details for each version are in the [update log](CHANGELOG.md).
 
 | Version | What it added | |
 | --- | --- | --- |
+| 2.2.9 | Difficulty select: Rookie, Amateur, Pro, Max | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.9.user.js) |
 | 2.2.8 | Dumpers pass full loads in a normal volley; no more bulldozing piles against the other hub (and it clears them); graphs scaled to 1300 | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.8.user.js) |
 | 2.2.7 | Graphs tab: points curve against your best match, hopper, fuel per volley, recent matches | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.7.user.js) |
 | 2.2.6 | Toggle switches replaced by buttons that light up when on | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.6.user.js) |

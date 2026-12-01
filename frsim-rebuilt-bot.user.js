@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FRSim Rebuilt Learning Bot
 // @namespace    frsim-rebuilt-bot
-// @version      2.2.8
+// @version      2.2.9
 // @description  Drives your robot in FRSim Rebuilt and learns to score more fuel in each shift.
 // @match        https://rebuilt.frsim.com/*
 // @run-at       document-start
@@ -11,7 +11,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '2.2.8';
+  const VERSION = '2.2.9';
   const OTHER_COPY = window.__frsimBot && window.__frsimBot.version !== VERSION ? (window.__frsimBot.version || 'older') : null;
 
   // ---------------------------------------------------------------------------
@@ -316,7 +316,7 @@
   loadMem();
 
   const SETTINGS_KEY = 'frsimRebuiltBot.settings';
-  let SETTINGS = { enabled: false, autoReplay: true, explore: true, panelOpen: true, defense: true, autoReady: true, defenseOnly: false, bumpOnly: false, copyPros: true, replicatePros: false };
+  let SETTINGS = { enabled: false, autoReplay: true, explore: true, panelOpen: true, defense: true, autoReady: true, defenseOnly: false, bumpOnly: false, copyPros: true, replicatePros: false, difficulty: 'max' };
   try { Object.assign(SETTINGS, JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}); } catch (_) {}
   const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); } catch (_) {} };
 
@@ -326,15 +326,31 @@
   // Pick this match's parameters: the best so far plus a small random nudge
   // ("try something slightly new"). Every 4th match replays the best set
   // unchanged so its average stays honest.
+  // Difficulty: how hard the bot plays. Max is the full bot; the lower levels drive slower, turn slower, take a moment
+  // before each new move, and leave out the advanced play (firing on the move, passing, pile clearing, fuel pushing).
+  const DIFFS = {
+    rookie:  { label: 'Rookie',  speed: 0.5,  turn: 0.6,  react: 0.8,  sotm: false, pass: false, pileClean: false, push: false, load: 0.45, noTrench: true,
+      desc: 'Slow and careful: about half speed, pauses before each move, half loads, stops to shoot, no passing, no trenches.' },
+    amateur: { label: 'Amateur', speed: 0.62, turn: 0.75, react: 0.5,  sotm: false, pass: true,  pileClean: false, push: false, load: 0.65,
+      desc: 'Steady: about 60% speed, short pauses, two-thirds loads, stops to shoot, passes when its hub is off.' },
+    pro:     { label: 'Pro',     speed: 0.85, turn: 0.9,  react: 0.18, sotm: true,  pass: true,  pileClean: true,  push: false,
+      desc: 'Quick: 85% speed, fires on the move, passes and clears piles — no fuel pushing.' },
+    max:     { label: 'Max',     speed: 1,    turn: 1,    react: 0,    sotm: true,  pass: true,  pileClean: true,  push: true,
+      desc: 'Everything it has: full speed, no pauses, every trick. Only Max matches teach the bot and count as high scores.' },
+  };
+  const diffKey = () => (DIFFS[SETTINGS.difficulty] ? SETTINGS.difficulty : 'max');
+  const DIFF = () => DIFFS[diffKey()];
+  const diffSuffix = (k) => (!k || k === 'max' ? '' : ':' + k); // personal bests / curves are kept per difficulty
+
   const pickParams = (ctx = {}) => {
     const mk = ctx.slot != null ? ctx.slot : ctx.multiplayer;
     const L = ctx.team != null ? robotSlot(mk, ctx.team) : slot(mk);
-    if (L.trial) { // a strategy learned from a replay: play it as-is this match
+    if (L.trial && !ctx.noExplore) { // a strategy learned from a replay: play it as-is this match
       const changed = KEYS.filter((k) => Math.abs((L.trial.p[k] ?? 0) - (L.best.p[k] ?? 0)) > 1e-6);
       return { p: { ...L.best.p, ...L.trial.p }, replay: false, changed, trial: L.trial.from };
     }
     const best = L.best.p;
-    const replay = !SETTINGS.explore || L.best.avg === null || MEM.matches % 4 === 3;
+    const replay = !SETTINGS.explore || ctx.noExplore || L.best.avg === null || MEM.matches % 4 === 3;
     const p = {}; const changed = [];
     for (const k of KEYS) {
       let v = best[k];
@@ -1026,8 +1042,10 @@
     // old "got stuck here" marks fade, so one bad match (or an old false alarm) doesn't bend our routes for ever
     if (MEM.stuck) for (let c = 0; c < MEM.stuck.length; c++) if (MEM.stuck[c]) MEM.stuck[c] = MEM.stuck[c] < 0.3 ? 0 : MEM.stuck[c] * 0.6;
     const cfg0 = findRobotConfig(me.team);
-    const pick = pickParams({ multiplayer: B.multiplayer, slot: modeKey(), team: me.team, blocker: !!(cfg0 && cfg0.blocker) });
+    const dk = diffKey();
+    const pick = pickParams({ multiplayer: B.multiplayer, slot: modeKey(), team: me.team, blocker: !!(cfg0 && cfg0.blocker), noExplore: dk !== 'max' });
     B.match = {
+      diff: dk,
       P: pick.p, replay: pick.replay, changed: pick.changed, trial: pick.trial || null,
       alliance: me.alliance, team: me.team,
       phaseStart: {}, phaseGain: {}, lastFuelPts: 0, lastInactive: 0,
@@ -1096,14 +1114,14 @@
         : shiftPts + 0.5 * (g.auto || 0) - 1.0 * m.wasted - 1.5 * m.stuckEvents - 1.0 * m.foulsGiven - 0.3 * m.oppOffPts;
     // personal best (per robot and mode): save the replay
     const myScore = m.multiplayer ? shiftPts + (g.auto || 0) : actual;
-    const pbKey = `${m.team}:${m.slotKey}`;
+    const pbKey = `${m.team}:${m.slotKey}${diffSuffix(m.diff)}`; // (below Max: its own best, never posted)
     MEM.pb = MEM.pb || {};
-    const newPB = !m.defenseOnly && myScore > (MEM.pb[pbKey] || 0);
+    const newPB = !m.defenseOnly && m.diff !== 'mixed' && myScore > (MEM.pb[pbKey] || 0);
     if (newPB) {
       const old = MEM.pb[pbKey] || 0;
       MEM.pb[pbKey] = myScore;
-      if (old > 0 && !m.pbChecked) { B.saveReplay = { until: performance.now() + 20000, score: myScore, tries: 0 }; }
-      if (old > 0) B.note = `New personal best: ${Math.round(myScore)} — press 🏆 to post it to GitHub`;
+      if (old > 0 && !m.pbChecked && m.diff === 'max') { B.saveReplay = { until: performance.now() + 20000, score: myScore, tries: 0 }; }
+      if (old > 0) B.note = m.diff === 'max' ? `New personal best: ${Math.round(myScore)} — press 🏆 to post it to GitHub` : `New ${DIFFS[m.diff] ? DIFFS[m.diff].label : ''} best: ${Math.round(myScore)}`;
       if (!m.multiplayer && m.st && m.st.curve && m.st.curve.length > 20) { // its points curve, to race against in the Graphs tab
         MEM.pbCurve = MEM.pbCurve || {};
         MEM.pbCurve[pbKey] = { score: Math.round(myScore), pts: m.st.curve.filter((q, i) => i % 2 === 0).map((q) => [Math.round(q[0]), q[1]]).concat([[Math.round(m.st.tNow || 163), Math.round(myScore)]]) };
@@ -1112,6 +1130,7 @@
     // update this robot's own strategy, then its archetype's (so similar robots start from what works)
     const learnInto = (LS) => {
       if (m.replicate) return false; // a 1:1 replay of a pro's match isn't our plan: learn nothing from it
+      if (m.diff !== 'max') return false; // played on a lower difficulty (or switched mid-match): not a fair test of the plan
       const best = LS.best; let acc = false;
       if (m.trial && LS.trial) {
         // replay lesson on trial: keep it if it did about as well as (or better than) what we had
@@ -1139,7 +1158,7 @@
       t: Date.now(), reward: Math.round(reward * 10) / 10, shiftPts, auto: g.auto || 0, score: myScore,
       perShift: SHIFT_PHASES.map((ph) => g[ph] || 0), wasted: m.wasted, stuck: m.stuckEvents,
       bump: m.bumpOnly, arch: archOf(m.team), fouls: m.foulsGiven, pinned: m.pinnedEvents, pinsReleased: m.pinsReleased, oppOff: m.oppOffPts, oppTele: m.oppTelePts, mp: m.multiplayer, def: m.defenseOnly,
-      accepted, replay: m.replay, team: m.team,
+      accepted, replay: m.replay, team: m.team, ...(m.diff !== 'max' ? { diff: m.diff } : {}),
     });
     if (MEM.history.length > 200) MEM.history.splice(0, MEM.history.length - 200);
     // slowly forget old stuck spots so the bot retries them later
@@ -1172,6 +1191,20 @@
       sendKey('KeyE', false); sendKey('ShiftLeft', true);
       if (B.blockerUp) tapKey('KeyX', performance.now());
     }
+    // Difficulty: below Max it drives slower, and takes a moment (like a person reacting) before starting something
+    // new. At most one pause every couple of seconds, so a plan that flips back and forth can't freeze it.
+    const D = DIFF();
+    if (D.react > 0 && B.match) {
+      const t = performance.now();
+      if (B.mode !== B.hesMode) {
+        B.hesMode = B.mode;
+        if (t > (B.hesUntil || 0) + 1800 && !/^(shooting|unsticking|escaping pin|in trench)/.test(B.mode || '')) B.hesUntil = t + D.react * 1000 * (0.6 + 0.8 * Math.random());
+      }
+      if (t < (B.hesUntil || 0) && !B.inTrench) { vx = 0; vz = 0; wantYaw = null; }
+    }
+    // (never slowed in or near a trench, or while getting unstuck: those need full power)
+    const fullPower = B.inTrench || B.nearTrenchNow || /^(unsticking|escaping pin|backing out)/.test(B.mode || '');
+    if (!fullPower) { vx *= D.speed; vz *= D.speed; }
     // field direction -> driver keys (W = toward the opponents from your station)
     axis('fwd', vx * sx, 'KeyW', 'KeyS');
     axis('side', vz * sx, 'KeyD', 'KeyA');
@@ -1184,7 +1217,8 @@
     const toward = Math.sign(err) * (B.yawRate || 0); // > 0: already turning the right way (rad/s)
     const coast = toward > 0 ? toward * (0.13 + (B.tickDt || 0.016)) + 0.02 : 0;
     const ae = Math.abs(err);
-    const cmd = ae < 0.035 || ae <= coast ? 0 : ae > 0.35 ? Math.sign(err) : Math.sign(err) * clamp(ae / 0.35, 0.3, 1);
+    let cmd = ae < 0.035 || ae <= coast ? 0 : ae > 0.35 ? Math.sign(err) : Math.sign(err) * clamp(ae / 0.35, 0.3, 1);
+    if (D.turn < 1 && cmd !== 0) cmd = Math.sign(cmd) * Math.min(Math.abs(cmd), D.turn); // (lower difficulty: turns in pulses, slower)
     // J turns counter-clockwise (+yaw). Part-way turns are timed pulses at least a couple of game frames long
     // (a press shorter than a frame can be missed, and every release resets the game's turn ramp).
     pwm.rot = 0;
@@ -1301,6 +1335,7 @@
     // robot's own plan and is learned under the right robot.
     if (B.match && (B.match.team !== robot.team || B.match.alliance !== robot.alliance) &&
       (ph === 'pre' || ph === 'countdown' || (ph === 'auto' && (view.clock || 0) > 17))) { B.match = null; startMatch(view, robot); }
+    if (B.match && B.match.diff !== diffKey() && B.match.diff !== 'mixed') B.match.diff = 'mixed'; // (changed mid-match: counts for nothing)
     B.spaceHold = false; // (set again below once we know where we are)
     if (!B.match && PLAY_PHASES.includes(ph)) startMatch(view, robot);
     trackScore(view, robot);
@@ -1311,7 +1346,7 @@
       const m = B.match;
       const cur = m.multiplayer ? Object.values(m.phaseGain).reduce((a, b2) => a + b2, 0) : (m.lastTotal || 0);
       const old = (MEM.pb || {})[`${m.team}:${m.slotKey}`] || 0;
-      if (!m.defenseOnly && old > 0 && cur > old && !B.saveReplay) B.saveReplay = { until: now + 12000, score: cur, tries: 0 };
+      if (!m.defenseOnly && m.diff === 'max' && old > 0 && cur > old && !B.saveReplay) B.saveReplay = { until: now + 12000, score: cur, tries: 0 };
       m.pbChecked = true;
     }
     if (!PLAY_PHASES.includes(ph)) { releaseAll(); B.mode = ph || 'menu'; tryMenus(); return; }
@@ -1349,7 +1384,7 @@
     // Passing like a normal volley (fill up first, hopper down, intake off, stand and empty it): robots the game itself
     // calls dumpers (1678, 254, 1114, 1833, 2481...) and our own dumpers (5460)
     info.passCycle = !info.turretPlay && (info.dumper || /dumper/i.test((cfg && cfg.archetype) || ''));
-    info.moveShoot = info.moveShoot && !info.dumper;
+    info.moveShoot = info.moveShoot && !info.dumper && DIFF().sotm; // (Rookie / Amateur stop to shoot)
     // How fast it can drive while it fires: the game keeps the full feed rate and aims for the robot's motion up to its
     // shoot-on-the-move speed (maxShotSpeed); above that the feeder slows (down to a third) and shots drift. Some robots
     // also drive slower while score is held (aimTranslationScale), so the key has to be pushed further for the same speed.
@@ -1456,7 +1491,7 @@
       B.lidUp = B.lidCmd || measuredUp;
       B.lidTall = mx > TRENCH_CLEAR - 0.01; // any part of it above the trench roof
     }
-    B.noTrench = !fitsTrench(robot.team, rawHop / Math.max(1, cap)) || B.lidUp || B.lidTall; // lid up: it won't go under a trench
+    B.noTrench = !fitsTrench(robot.team, rawHop / Math.max(1, cap)) || B.lidUp || B.lidTall || !!DIFF().noTrench; // lid up: it won't go under a trench (Rookie: bumps only)
     // Lid control. X toggles the lid, so remember which way we last asked for and only press when we want the other
     // way (pressing again while it's still moving would just flip the request back). The game also lowers it by itself
     // after a volley, and a full hopper can hold it up until there's room: re-sync with what it really is when it's
@@ -1709,9 +1744,9 @@
     const keepForDefense = defenseOn && oppActive && offShift; // going to defend with a full hopper: don't pass it away
     // FUEL PUSHING (teleop): hub off, hopper full, a few seconds before heading home: bulldoze loose fuel against the side
     // wall in front of our trench, so a straight run down the trench lane picks it all up later
-    const pushOK = view.phase !== 'auto' && offShift && !mustHead && full && !defendNow && !graceShooting && !B.noTrench &&
+    const pushOK = DIFF().push && view.phase !== 'auto' && offShift && !mustHead && full && !defendNow && !graceShooting && !B.noTrench &&
       (reloading || passBanned) && timeToDepart > 1.5 && !(B.push && B.push.none && now - B.push.t < 2500);
-    const wantPass = !(pushOK && reloading) && !defendNow && !graceShooting && !passBanned && !keepForDefense && hop >= 3 &&
+    const wantPass = DIFF().pass && !(pushOK && reloading) && !defendNow && !graceShooting && !passBanned && !keepForDefense && hop >= 3 &&
       ((freeTime && (info.passCycle ? full : hop >= P.passLoad * cap)) || (fullEarly && reloading && timeToDepart > 3)); // (dumpers: full loads only)
 
     const dHubNow = Math.hypot(hub.x - me.x, hub.z - me.z);
@@ -1722,7 +1757,7 @@
     {
       const fireWin = timing.active || inGrace || (offShift && view.phase !== 'auto' && timing.untilActive <= P.preFire);
       const latchRange = inOurZone && dHubNow > info.minShot - 0.15 && dHubNow < info.maxR - (held.has('Space') ? 0.3 : 0.45); // (long and close-up shots miss more)
-      if (info.turretPlay && fireWin && latchRange && (rawHop > 0 || now - (B.lastInAt || 0) < 500)) B.spaceLatchUntil = now + 350;
+      if (info.turretPlay && DIFF().sotm && fireWin && latchRange && (rawHop > 0 || now - (B.lastInAt || 0) < 500)) B.spaceLatchUntil = now + 350;
       B.spaceHold = info.turretPlay && fireWin && latchRange && now < (B.spaceLatchUntil || 0) && now >= (B.unjamUntil || 0);
     }
     // AUTO: keep the preload, go fill up from the centre first, then shoot the whole load after each swipe
@@ -1731,17 +1766,17 @@
     // (no rush at the end of auto: our hub stays on through the gap and the transition, and auto fuel is worth
     // the same as teleop fuel, so a full load still counts if it's fired a few seconds later)
     // auto: dumpers come back full; others when topping up stops paying off (autoNeedShoot), or at 90%
-    const autoShoot = view.phase === 'auto' && hop > 0 && (B.autoNeedShoot || B.mode === 'shooting' || B.mode === 'shooting on the move' || hop >= cap * 0.9);
+    const autoShoot = view.phase === 'auto' && hop > 0 && (B.autoNeedShoot || B.mode === 'shooting' || B.mode === 'shooting on the move' || hop >= cap * Math.min(0.9, DIFF().load || 0.9));
     // (only once the hopper's nearly empty: with the hub on, a load is fired before we go collecting again)
     // Sweeping our own zone while it fires: start with the hopper mostly fired off, then keep going (it fires as fast as
     // it picks up) instead of stopping for a standing volley every few balls
-    const turretSweep = info.turretPlay && timing.active && view.phase !== 'auto' && (B.zoneFuel || 0) >= 8 &&
+    const turretSweep = info.turretPlay && DIFF().sotm && timing.active && view.phase !== 'auto' && (B.zoneFuel || 0) >= 8 &&
       (inRangeNow || (B.turretSweeping && inOurZone && dHubNow < info.maxR + 0.8)) && // (a wall run can dip out of range at the corners)
       turretChassisYaw(hub.x, hub.z) == null && (hop <= Math.max(4, cap * (info.moveShoot ? 0.35 : 0.08)) || (B.turretSweeping && hop < cap * 0.85));
     B.turretSweeping = turretSweep;
     const goShoot = !turretSweep && !defendNow && !wantPass && !passing && hop > 0 && (autoShoot || graceShooting ||
       (fullEarly && reloading && timeToDepart <= 0.6) || // full and it's time: head in, get set to fire
-      (timing.active && view.phase !== 'auto' && (hop >= minLoad || full ||
+      (timing.active && view.phase !== 'auto' && (hop >= minLoad || full || (DIFF().load && hop >= cap * DIFF().load) || // (lower difficulty: part loads)
         (B.noRunSince && now - B.noRunSince > 2500 && hop >= Math.max(8, cap * 0.35)) || // (nothing left worth collecting: shoot what we have)
         B.mode === 'shooting' || B.mode === 'shooting on the move' || // keep going once a volley has started
         (!info.dumper && B.topOffWorth === false && hop >= Math.max(8, cap * 0.5)) || (B.deadlineShoot && hop >= 1) ||
@@ -1843,7 +1878,7 @@
     // scooping the depot (that fuel goes up as soon as teleop starts)
     const depotR = rectFor('depot', robot.alliance);
     if (view.phase !== 'auto') B.fin = null;
-    if (view.phase === 'auto' && info.turretPlay && !B.fin && (B.autoVolleys || 0) >= 2 && (view.clock || 0) > 2.5) {
+    if (view.phase === 'auto' && info.turretPlay && DIFF().sotm && !B.fin && (B.autoVolleys || 0) >= 2 && (view.clock || 0) > 2.5) {
       let dn = 0; const F = view.fuel, Wh = F && F.where && F.where.length >= F.count ? F.where : null;
       if (F && F.pos) for (let k = 0; k < F.count; k++) if ((!Wh || Wh[k] <= 1) && inRect(depotR, F.pos[3 * k], F.pos[3 * k + 2], 0.15)) dn++;
       if (dn >= 6) { B.fin = { stage: 'go', t: now }; B.note = `Auto: shooting on the move to the depot (${dn} fuel there)`; }
@@ -2309,7 +2344,7 @@
       B.nearGoal = r.dGoal < 0.5;
     } else {
       // turrets can shoot from anywhere in range: keep firing while collecting if our hub is on
-      const turretFireHere = info.turretPlay && hop > 0 && view.phase !== 'auto' && inRangeNow && turretChassisYaw(hub.x, hub.z) == null &&
+      const turretFireHere = info.turretPlay && DIFF().sotm && hop > 0 && view.phase !== 'auto' && inRangeNow && turretChassisYaw(hub.x, hub.z) == null &&
         (timing.active || inGrace || (offShift && timing.untilActive <= P.preFire));
       sendKey('Space', turretFireHere);
       sendKey('KeyE', false); // intake out to collect / clean walls
@@ -2401,7 +2436,7 @@
           if (view.phase === 'auto' && (info.dumper || info.turret)) o.preferFill = true; // auto: one pass that fills the hopper
           // Singleplayer: our runs through the middle shove fuel up against the other hub and its bumps, where it piles up.
           // Offer sideways sweeps just off that line, with a nudge when a real pile has built up there.
-          if (!B.multiplayer && view.phase !== 'auto') {
+          if (!B.multiplayer && view.phase !== 'auto' && DIFF().pileClean) {
             const oh = hubOf(robot.alliance === 'blue' ? 'red' : 'blue'), hx = oh.x - toward * (HUB_HALF + info.halfW + 0.12);
             let pileN = 0;
             for (let k = 0; k < fuel.length; k += 2) { const d = (oh.x - fuel[k]) * toward; if (d > 0 && d < 2.4 && Math.abs(fuel[k + 1]) < 2.7) pileN++; }
@@ -2816,7 +2851,10 @@
     .logo{width:20px;height:20px;border-radius:6px;background:var(--accent);display:grid;place-items:center;flex:none;box-shadow:0 0 12px color-mix(in srgb,var(--accent) 55%,transparent)}
     .logo svg{width:13px;height:13px}
     .hgrp{min-width:0;line-height:1.15}
-    .title{font-weight:800;font-size:12px;letter-spacing:.3px}
+    .title{font-weight:800;font-size:12px;letter-spacing:.3px;white-space:nowrap}
+    .dchip{display:inline-block;margin-left:6px;padding:1px 5px;border-radius:5px;font-size:8.5px;font-weight:800;letter-spacing:.5px;vertical-align:1px;
+      text-transform:uppercase;color:var(--text);background:color-mix(in srgb,var(--accent) 30%,transparent);border:1px solid color-mix(in srgb,var(--accent) 55%,transparent)}
+    .dchip:empty{display:none}
     .team{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
     .sp{flex:1}
     .icon{all:unset;cursor:pointer;width:22px;height:22px;display:grid;place-items:center;border-radius:6px;color:var(--muted);flex:none}
@@ -2925,6 +2963,10 @@
       box-shadow:0 2px 0 color-mix(in srgb,var(--accent) 45%,#000),0 0 12px color-mix(in srgb,var(--accent) 55%,transparent),inset 0 1px 0 #ffffff40}
     .mini.on::before{background:#fff;box-shadow:0 0 6px #fff,0 0 10px var(--accent)}
     .mini.wide{grid-column:1/-1}
+    .diffs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:5px}
+    .diffs .mini{padding:7px 2px;font-size:10px}
+    .diffs .mini::before{display:none}
+    .diffdesc{font-size:10px;color:var(--muted);margin-top:5px;line-height:1.35}
     .btns{display:flex;gap:4px}
     .btn{all:unset;box-sizing:border-box;cursor:pointer;flex:1;text-align:center;padding:5px 0;border-radius:7px;background:#ffffff0b;border:1px solid var(--line);font-weight:600;font-size:10.5px}
     .btn:hover{background:#ffffff16} .btn.danger{color:var(--bad)}
@@ -2952,7 +2994,7 @@
       <div class="card" part="card" data-tab="match">
         <div class="head" data-drag>
           <div class="logo">${ICON_BOT}</div>
-          <div class="hgrp"><div class="title">Rebuilt Bot</div><div class="team" data-e="team"></div></div>
+          <div class="hgrp"><div class="title">Rebuilt Bot<span class="dchip" data-e="dchip" title="Difficulty (Options tab)"></span></div><div class="team" data-e="team"></div></div>
           <div class="minline"><span class="pill" data-e="minpill"><i></i><span></span></span><span class="num" data-e="minscore"></span></div>
           <div class="sp"></div>
           <button class="tgl" data-a="toggle" aria-pressed="false" title="Autopilot on/off — or press \` anytime to take over"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><b data-e="swtitle">OFF</b></button>
@@ -3047,6 +3089,11 @@
           </section>
 
           <section data-pane="opts">
+            <div class="box">
+              <div class="spread"><span class="lbl">Difficulty</span><span class="muted" data-e="diffmeta"></span></div>
+              <div class="diffs">${Object.entries(DIFFS).map(([k, d]) => `<button class="mini" aria-pressed="false" data-a="diff:${k}">${d.label}</button>`).join('')}</div>
+              <div class="diffdesc" data-e="diffdesc"></div>
+            </div>
             <div class="opts">
               <button class="mini wide" aria-pressed="false" data-a="copypros" title="Singleplayer: replay the best learned run for this robot 1:1 — same path, same heading, shooting, passing and intaking when they did. Learn from the leaderboard or a replay file first.">Copy the pros (1:1)</button>
               <button class="mini" aria-pressed="false" data-a="replay">Auto-replay</button>
@@ -3134,6 +3181,11 @@
       const btn = e.target.closest('[data-a]'); if (!btn) return;
       const a = btn.dataset.a;
       if (a === 'toggle') setEnabled(!SETTINGS.enabled);
+      if (a.startsWith('diff:') && DIFFS[a.slice(5)]) {
+        const was = diffKey(); SETTINGS.difficulty = a.slice(5); saveSettings();
+        if (was !== SETTINGS.difficulty) toast(`Difficulty: ${DIFF().label}` + (B.match ? ' — this match won’t count for learning or a best' : ''), 'good');
+        safePanel();
+      }
       if (a.startsWith('tab:')) { SETTINGS.tab = a.slice(4); saveSettings(); card.dataset.tab = SETTINGS.tab; B.gDrawAt = 0; hideGraphTip(); safePanel(); }
       if (a === 'replay') { SETTINGS.autoReplay = !SETTINGS.autoReplay; saveSettings(); }
       if (a === 'explore') { SETTINGS.explore = !SETTINGS.explore; saveSettings(); }
@@ -3201,7 +3253,8 @@
   const GITHUB_REPO = 'tdizzy56/FRSIM-ai-by-claude';
   const MODE_NAME = { solo: 'Singleplayer', mp: 'Multiplayer', def: 'Defense only', bump: 'Bump defense only' };
   const postHighScore = () => {
-    const all = Object.entries(MEM.pb || {}).map(([k, v]) => { const [team, mode] = k.split(':'); return { team: +team, mode, score: Math.round(v) }; })
+    const all = Object.entries(MEM.pb || {}).filter(([k]) => k.split(':').length === 2) // (Max difficulty only)
+      .map(([k, v]) => { const [team, mode] = k.split(':'); return { team: +team, mode, score: Math.round(v) }; })
       .filter((e) => e.score > 0).sort((x, y) => y.score - x.score);
     if (!all.length) { toast('No high score yet — finish a match first', 'bad'); return; }
     const v = GAME && GAME.view, me = v && myRobot(GAME, v);
@@ -3429,10 +3482,14 @@
     els.a_bumponly.classList.toggle('on', SETTINGS.bumpOnly);
     els.a_copypros.classList.toggle('on', !!SETTINGS.replicatePros);
     for (const k of ['toggle', 'replay', 'explore', 'defense', 'ready', 'defonly', 'bumponly', 'copypros']) els['a_' + k].setAttribute('aria-pressed', els['a_' + k].classList.contains('on'));
+    for (const k of Object.keys(DIFFS)) { const b = els['a_diff:' + k], on = k === diffKey(); if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
+    if (els.diffdesc) els.diffdesc.textContent = DIFF().desc;
+    if (els.diffmeta) els.diffmeta.textContent = diffKey() === 'max' ? '' : 'not learning';
 
     const cfg = robot && findRobotConfig(robot.team);
     const kind = B.info ? [B.info.turret && (B.info.dumper ? 'turret dumper' : 'turret'), !B.info.turret && B.info.dumper && 'dumper', B.info.lidX && 'expandable hopper', B.info.blocker && 'blocker'].filter(Boolean).join(', ') : '';
     els.team.textContent = robot ? `${robot.team}${cfg && cfg.name ? ' · ' + cfg.name : ''}${kind ? ' · ' + kind : ''}${B.multiplayer ? ' · MP' : ''}` : '';
+    if (els.dchip) els.dchip.textContent = diffKey() !== 'max' ? DIFF().label : '';
 
     // now
     els.phase.textContent = (view && PHASE_LABEL[view.phase]) || (view && view.phase) || 'Waiting for a match';
@@ -3501,7 +3558,7 @@
 
     // learning sparkline
     const mk = modeKey(), LSP = robot ? robotSlot(mk, robot.team) : slot(mk);
-    const sameMode = (h) => !!h.mp === !!B.multiplayer && !!h.bump === (mk === 'bump') && !!h.def === (mk === 'def' || mk === 'bump') &&
+    const sameMode = (h) => (h.diff || 'max') === diffKey() && !!h.mp === !!B.multiplayer && !!h.bump === (mk === 'bump') && !!h.def === (mk === 'def' || mk === 'bump') &&
       (!robot || h.team === robot.team);
     const nMode = MEM.history.filter(sameMode).length;
     const modeName = (mk === 'bump' ? 'Bump defense only' : mk === 'def' ? 'Defense only' : B.multiplayer ? 'Multiplayer' : 'Solo') +
@@ -3514,9 +3571,9 @@
           (B.match && (B.match.pinnedEvents || B.match.pinsReleased) ? ` · pinned ${B.match.pinnedEvents}× · let go ${B.match.pinsReleased}×` : '') : '';
       els.robots.style.color = dup ? 'var(--bad)' : '';
     }
-    const pbv = MEM.pb && robot ? MEM.pb[`${robot.team}:${mk}`] : null;
+    const pbv = MEM.pb && robot ? MEM.pb[`${robot.team}:${mk}${diffSuffix(diffKey())}`] : null;
     if (els.a_posths) {
-      const unposted = Object.entries(MEM.pb || {}).some(([k, v]) => v > ((MEM.pbPosted || {})[k] || 0));
+      const unposted = Object.entries(MEM.pb || {}).some(([k, v]) => k.split(':').length === 2 && v > ((MEM.pbPosted || {})[k] || 0)); // (Max bests only)
       els.a_posths.classList.toggle('new', unposted);
     }
     const cp = MEM.copy && robot ? MEM.copy[robot.team] : null;
@@ -3560,7 +3617,7 @@
     if ((SETTINGS.tab || 'match') === 'graphs' && performance.now() - (B.gDrawAt || 0) > 900) {
       B.gDrawAt = performance.now();
       const stG = m && m.st ? m.st : B.lastStats;
-      const bestG = MEM.pbCurve && robot ? MEM.pbCurve[`${robot.team}:${mk}`] : null;
+      const bestG = MEM.pbCurve && robot ? MEM.pbCurve[`${robot.team}:${mk}${diffSuffix(diffKey())}`] : null;
       renderGraphs(stG, bestG, !!(m && m.st), MEM.history.filter(sameMode).slice(-15), robot);
     }
 

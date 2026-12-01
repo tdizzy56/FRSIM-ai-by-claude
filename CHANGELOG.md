@@ -7,6 +7,28 @@ To install any version (including older ones, to go back), use the links in the
 
 ---
 
+## 2.2.9 — 1 December 2026
+
+New **Difficulty** setting at the top of the panel's Options tab: **Rookie**, **Amateur**, **Pro** and **Max**.
+Below Max a badge next to "Rebuilt Bot" shows the level.
+
+- **Rookie:** about half speed, slow turns, a ~0.8 s pause before each new move, goes to shoot when half full,
+  stops to shoot (turrets don't fire on the move), never passes, bumps only (no trenches).
+- **Amateur:** about 60% speed, ~0.5 s pauses, goes to shoot at two-thirds full, stops to shoot, passes when its
+  hub is off.
+- **Pro:** 85% speed, short pauses, fires on the move, passes and clears piles; no fuel pushing.
+- **Max:** the full bot, exactly as before (the default).
+
+In testing: 4414 scored about 390 on Rookie, about 580 on Amateur and about 650 on Max; 2910 about 380 on Rookie
+and about 600–640 on Max.
+
+- Only Max matches teach the bot and count as your personal best (and can be posted to GitHub). The other levels
+  keep their own best and their own points curve in the Graphs tab, and play the plan the bot already has.
+- Changing the difficulty mid-match takes effect straight away, but that match then doesn't count for learning or
+  a best.
+- It never slows down in or near a trench or while it's getting itself unstuck (a slow robot could get wedged under
+  a trench with a filling hopper).
+
 ## 2.2.8 — 1 December 2026
 
 **Passing with dumpers** (every robot the game calls a dumper: 1678, 254, 1114, 1833, 2481, plus 5460)
