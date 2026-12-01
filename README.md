@@ -72,10 +72,16 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 
 **Robots** (reads each robot's own setup from the game)
 - Intake always faces the fuel; shoots only from inside its own alliance zone.
-- Turrets shoot from anywhere in range (slowing down while they fire on the move, so the shots land) and pass on the move; the intake wiggles in and out to feed
-  robots it helps. Sweeping their own zone (the back wall) with the hub on, they keep the intake running and fire on
-  the move instead of stopping to shoot. Every robot keeps just clear of the tower (no trips into its pocket). Turrets that can't spin all the way round (971, 118, 5460) turn the chassis to keep the hub in
-  their swing.
+- Turrets shoot from anywhere in range and pass on the move. While they fire they drive as fast as the robot's own
+  shoot-on-the-move rating allows (the game keeps full fire rate and leads the shots up to that speed), so robots
+  like 1690 and 4414 barely slow down. They hold score down the whole time they're in range with fuel aboard, and
+  hold their heading while they fire (turning only when the intake is well off the way they're going), because
+  every swing makes the turret chase its aim and the feeder (the dye rotor) stop and start. They only call it a
+  jam when fuel really stops leaving. The intake wiggles in and out to feed robots it helps.
+- Turrets cleaning their own zone with the hub on keep the intake running and fire on the move, keep sweeping with
+  fuel aboard (no stopping every few balls), and take one fast run down the back wall when that's where the fuel
+  is. Every robot keeps just clear of the tower (no trips into its pocket). Turrets that can't spin all the way
+  round (971, 118, 5460) turn the chassis to keep the hub in their swing.
 - Dumpers (1833, 2481, and 5460) keep intaking except while shooting, come back full, and stop at the hub to dump.
   5460 has a turret and an expandable hopper but plays as a dumper: its turret is only used for aiming (and to
   jostle fuel into the shooter), never to shoot on the move.
@@ -87,12 +93,18 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 - Trenches only when the robot fits under the roof. 2910, 1690, 118, 1323, 1360, 5000, 1678 and 5460 go under even when
   full with the hopper down; the intake and hopper are kept down near trenches.
 - Wall, tower and depot cleaning, intake-jam recovery, pin detection, trench back-out.
+- Uses the robot you pick on the menu for that match's plan and learning (before 2.2.5, changing robot after opening
+  Singleplayer could file the match under the robot that was showing first).
 
 **Panel**
-- Match clock with a ring for the time left in the period, the score bars, and live stats for the match: fuel scored,
-  accuracy (its own shots that reached the hub), points per minute, average load per volley, volleys and passes.
-- A bar showing where the time went (collecting, driving, shooting, passing, waiting), and a session line (matches
-  played, best, average of the last 10). After a match the box keeps that match's stats.
+- Compact: the on/off switch sits in the title bar; below it the clock (a ring for the time left in the period),
+  what it's doing, the hub, the score and the hopper. Everything else is in three tabs:
+  - *Match*: live stats — fuel scored, accuracy (its own shots that reached the hub), points per minute, average load
+    per volley, volleys, passes — a bar showing where the time went (collecting, driving, shooting, passing, waiting),
+    a session line (matches played, best, average of the last 10) and points by period. After a match it keeps that
+    match's stats.
+  - *Learn*: learn from the pros, the learning chart, what it has learned, post high score.
+  - *Options*: the switches and export / import / reset.
 
 **Multiplayer**
 - Readies up by itself (never presses Start in a room).
@@ -116,6 +128,7 @@ learned stays in your browser either way.
 
 | Version | What it added | |
 | --- | --- | --- |
+| 2.2.5 | Compact tabbed panel; turrets hold score steady, fire on the move at their own shoot-on-the-move speed, keep a steady heading while firing, fewer false jams, faster back-wall cleaning; learns under the robot you picked | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.5.user.js) |
 | 2.2.4 | New panel with live match stats; shoots from further out; creeps toward the neutral zone while firing; no small-load trips | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.4.user.js) |
 | 2.2.3 | Empties the hopper before leaving the hub; turrets two full swipes in auto; fuel pushing; better return timing; 1:1 copy fixes | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.3.user.js) |
 | 2.2.2 | Slows down while firing on the move; turret auto: two swipes before the depot, leaves it when empty | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.2.user.js) |
