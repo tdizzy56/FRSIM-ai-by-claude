@@ -11,7 +11,7 @@ leaderboard's best players.
 1. Install Violentmonkey in your browser.
 2. Open [`frsim-rebuilt-bot.user.js`](frsim-rebuilt-bot.user.js), click **Raw**, and let Violentmonkey install it
    (or create a new script in Violentmonkey and paste the file in). Keep only one copy turned on.
-3. Reload rebuilt.frsim.com, start a match, and press <kbd>`</kbd> (backquote) or click **Autopilot** in the panel.
+3. Reload rebuilt.frsim.com, start a match, and press <kbd>`</kbd> (backquote) or flip the **On/Off** switch in the panel's title bar.
 
 Keep the game tab visible while it plays — browsers slow down scripts in background tabs.
 
