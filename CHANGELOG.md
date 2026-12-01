@@ -7,6 +7,28 @@ To install any version (including older ones, to go back), use the links in the
 
 ---
 
+## 2.2.8 — 1 December 2026
+
+**Passing with dumpers** (every robot the game calls a dumper: 1678, 254, 1114, 1833, 2481, plus 5460)
+- Only passes a full hopper. Before, it could pass at about half full; 1678 could also stop collecting early.
+- On the way to the pass point the hopper comes down (1678's and 5460's lid no longer stays up), and the pass is a
+  normal volley: it stands, intake off, and fires the whole load, pressing again if the feed stalls, before it goes
+  back to collecting. Before, it kept intaking while passing and could get stuck there.
+- Robots with a lid (1678, 5460) only learn how much their hopper holds while the lid is up, so a hopper can't be
+  mistaken for full at half its real size.
+
+**Piles against the other hub** (singleplayer)
+- The bot was making those piles itself: driving through thick fuel faster than its intake can swallow, it shoved a
+  wave of fuel ahead of it into the other hub and its bumps. It now drives through thick fuel at intake speed
+  (the hopper fills just as fast), which cut that pile by about two-thirds in testing (about 20 balls instead of
+  ~100 by the end of auto).
+- When a pile does build up there, it sweeps sideways along the other hub and its bumps to clear it, and it looks
+  at the biggest piles anywhere on the field, not just the ones nearby.
+
+**Graphs**
+- The points curve and recent matches go up to 1300 (about the top of the leaderboard), so you can see how close
+  you are.
+
 ## 2.2.7 — 1 December 2026
 
 New **Graphs** tab in the panel (hover or tap any graph for exact numbers):

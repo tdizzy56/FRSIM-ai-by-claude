@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FRSim Rebuilt Learning Bot
 // @namespace    frsim-rebuilt-bot
-// @version      2.2.7
+// @version      2.2.8
 // @description  Drives your robot in FRSim Rebuilt and learns to score more fuel in each shift.
 // @match        https://rebuilt.frsim.com/*
 // @run-at       document-start
@@ -11,7 +11,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '2.2.7';
+  const VERSION = '2.2.8';
   const OTHER_COPY = window.__frsimBot && window.__frsimBot.version !== VERSION ? (window.__frsimBot.version || 'older') : null;
 
   // ---------------------------------------------------------------------------
@@ -845,9 +845,11 @@
       const key = Math.floor(fuel[i] / 0.8) * 1000 + Math.floor(fuel[i + 1] / 0.8);
       const b = bins.get(key) || { n: 0, x: 0, z: 0 }; b.n++; b.x += fuel[i]; b.z += fuel[i + 1]; bins.set(key, b);
     }
-    const top = [...bins.values()].filter((b) => b.n >= 3)
-      .map((b) => ({ x: b.x / b.n, z: b.z / b.n, n: b.n, k: b.n / (1 + Math.hypot(b.x / b.n - me.x, b.z / b.n - me.z)) }))
-      .sort((p, q) => q.k - p.k).slice(0, 10);
+    const cand = [...bins.values()].filter((b) => b.n >= 3)
+      .map((b) => ({ x: b.x / b.n, z: b.z / b.n, n: b.n, k: b.n / (1 + Math.hypot(b.x / b.n - me.x, b.z / b.n - me.z)) }));
+    // the 10 best nearby, plus the 4 densest anywhere (big piles far away, e.g. against the other hub or behind it)
+    const top = cand.slice().sort((p, q) => q.k - p.k).slice(0, 10);
+    for (const b of cand.slice().sort((p, q) => q.n - p.n).slice(0, 4)) if (!top.includes(b)) top.push(b);
     for (const b of top) for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
       const x0 = b.x - dx * 1.1, z0 = b.z - dz * 1.1;
@@ -861,6 +863,12 @@
       if (!runClear(x0, z0, o.hw, true)) continue;
       const pre = Math.hypot(x0 - me.x, z0 - me.z) / o.v + 0.5;
       offer(evalLine(x0, z0, dx, 0, pre, 1));
+    }
+    // 2c) along a hub-and-bump line (fuel gets shoved up against it and piles there): sideways runs just off it
+    for (const [x0, z0, dz, bonus] of o.hubLines || []) {
+      if (!runClear(x0, z0, o.hw)) continue;
+      const pre = Math.hypot(x0 - me.x, z0 - me.z) / o.v + 0.35;
+      offer(evalLine(x0, z0, 0, dz, pre, bonus, 'hubline'));
     }
     // 3) the runs the top players made here (a small nudge toward copying them; judged on the fuel there now)
     for (const ln of o.lines || []) {
@@ -1338,6 +1346,9 @@
     // A dumper with a turret (5460) plays like a dumper: full loads, stop and dump at the hub, no shooting on the move.
     // Its turret only matters for aiming.
     info.turretPlay = info.turret && !info.dumper;
+    // Passing like a normal volley (fill up first, hopper down, intake off, stand and empty it): robots the game itself
+    // calls dumpers (1678, 254, 1114, 1833, 2481...) and our own dumpers (5460)
+    info.passCycle = !info.turretPlay && (info.dumper || /dumper/i.test((cfg && cfg.archetype) || ''));
     info.moveShoot = info.moveShoot && !info.dumper;
     // How fast it can drive while it fires: the game keeps the full feed rate and aims for the robot's motion up to its
     // shoot-on-the-move speed (maxShotSpeed); above that the feeder slows (down to a third) and shots drift. Some robots
@@ -1700,7 +1711,8 @@
     // wall in front of our trench, so a straight run down the trench lane picks it all up later
     const pushOK = view.phase !== 'auto' && offShift && !mustHead && full && !defendNow && !graceShooting && !B.noTrench &&
       (reloading || passBanned) && timeToDepart > 1.5 && !(B.push && B.push.none && now - B.push.t < 2500);
-    const wantPass = !(pushOK && reloading) && !defendNow && !graceShooting && !passBanned && !keepForDefense && hop >= 3 && ((freeTime && hop >= P.passLoad * cap) || (fullEarly && reloading && timeToDepart > 3));
+    const wantPass = !(pushOK && reloading) && !defendNow && !graceShooting && !passBanned && !keepForDefense && hop >= 3 &&
+      ((freeTime && (info.passCycle ? full : hop >= P.passLoad * cap)) || (fullEarly && reloading && timeToDepart > 3)); // (dumpers: full loads only)
 
     const dHubNow = Math.hypot(hub.x - me.x, hub.z - me.z);
     const inOurZone = depth < ZONE_DEPTH - 0.5; // whole robot inside our alliance zone (else the game makes it a pass)
@@ -2104,13 +2116,21 @@
     if (passing || wantPass) {
       // Our hub is off: lob fuel into our alliance zone from the neutral zone and go get more.
       B.task = null;
-      if (B.mode === 'passing' && canPass) { sendKey('KeyE', false); sendKey('ShiftLeft', true); } // pass and intake at the same time
+      if (B.mode === 'passing' && canPass && !info.passCycle) { sendKey('KeyE', false); sendKey('ShiftLeft', true); } // pass and intake at the same time
+      else if (info.passCycle && canPass) { sendKey('ShiftLeft', false); stow(false); } // dumpers: a normal volley, intake off
       else intakeIdle();
       const onMove = info.turretPlay && info.turretHalfArc == null; // full-circle turrets keep driving to the next pile while they pass
       if (canPass) {
         if (B.mode !== 'passing') { B.passStart = now; B.passHop = rawHop; }
         B.mode = 'passing';
         sendKey('Space', true); // outside our zone the game turns "score" into a pass
+        if (info.passCycle) {
+          setLid(false); // hopper down: it feeds the shooter (and isn't left sticking out)
+          // fuel stopped coming out for a moment: let go of score briefly and press again, like a normal volley
+          if (now - B.passStart > 900 && now - (B.passPulseAt || 0) > 800) B.passPulseAt = now;
+          if (now - (B.passPulseAt || 0) < 150) sendKey('Space', false);
+          if (info.agitates) sendKey('ShiftLeft', now - (B.passPulseAt || 0) >= 150 && now - (B.passPulseAt || 0) < 400);
+        }
         if (onMove) {
           // keep rolling toward the next pile while the turret passes
           const fuel = floorFuel(view, robot);
@@ -2148,6 +2168,7 @@
       if (now < (B.passMoveUntil || 0)) pz = clamp(me.z + (B.passSide || 1) * 1.2, -FIELD.halfZ + 1.0, FIELD.halfZ - 1.0);
       const r = followTo(now, me, { x: px, z: pz }, P, true);
       vx = r.vx; vz = r.vz;
+      if (info.passCycle && r.dGoal < 2.5) setLid(false);
     } else if (goShoot) {
       B.task = null;
       // heading in to shoot: intake folded in (dumpers keep intaking); released while firing (lets hoppers squeeze)
@@ -2310,8 +2331,10 @@
           if (Math.hypot(F.pos[3 * k] - mx, F.pos[3 * k + 2] - mz) < 0.45) near++;
         }
         if (near >= 2 && rawHop >= capRaw * 0.3) {
-          MEM.effCap[robot.team] = Math.max(Math.round(capRaw * 0.3), rawHop); saveMem();
-          B.note = `Hopper full at ${rawHop} — going to shoot`;
+          if (!info.lidX || (B.lidCmd && now - (B.lidTapAt || 0) > 1500)) { // (lid robots: only learn the size with the lid up)
+            MEM.effCap[robot.team] = Math.max(Math.round(capRaw * 0.3), rawHop); saveMem();
+            B.note = `Hopper full at ${rawHop} — going to shoot`;
+          }
         } else if (near >= 2) {
           const again = B.unjamSpot && Math.hypot(B.unjamSpot.x - me.x, B.unjamSpot.z - me.z) < 0.8 && now - B.unjamSpot.t < 8000;
           B.unjamSpot = { x: me.x, z: me.z, t: now, n: again ? B.unjamSpot.n + 1 : 1 };
@@ -2376,7 +2399,21 @@
             : view.phase !== 'auto' && timing.active && isFinite(timing.untilInactive) && timing.untilInactive < 20 ? timing.untilInactive + P.postFire * 0.5 : null;
           if (tEnd != null) { o.deadline = tEnd; o.hop = rawHop; o.fireRate = fireRate; }
           if (view.phase === 'auto' && (info.dumper || info.turret)) o.preferFill = true; // auto: one pass that fills the hopper
+          // Singleplayer: our runs through the middle shove fuel up against the other hub and its bumps, where it piles up.
+          // Offer sideways sweeps just off that line, with a nudge when a real pile has built up there.
+          if (!B.multiplayer && view.phase !== 'auto') {
+            const oh = hubOf(robot.alliance === 'blue' ? 'red' : 'blue'), hx = oh.x - toward * (HUB_HALF + info.halfW + 0.12);
+            let pileN = 0;
+            for (let k = 0; k < fuel.length; k += 2) { const d = (oh.x - fuel[k]) * toward; if (d > 0 && d < 2.4 && Math.abs(fuel[k + 1]) < 2.7) pileN++; }
+            B.oppPile = pileN;
+            if (pileN >= 12) {
+              const bon = pileN >= 60 ? 1.75 : pileN >= 30 ? 1.4 : 1.15;
+              o.hubLines = [];
+              for (const xo of [hx, hx - toward * 0.6]) for (const dz of [1, -1]) o.hubLines.push([xo, -dz * 2.6, dz, bon]);
+            }
+          }
           const best = planRun(fuel, me, o);
+          if (best && best.tag === 'hubline') B.note = `Clearing the pile against the other hub (${B.oppPile} fuel)`;
           // A turret cleaning our zone while it fires: one long run down the back wall (where the fuel collects)
           // usually beats a string of short runs that each pick up a few balls. Take it when it's about as good.
           let wallRun = null;
@@ -2483,6 +2520,19 @@
           let mag = toFirst > 1.6 ? 1 : yawErr > 1.3 ? 0.45 : yawErr > 0.7 ? 0.75 : 1;
           if (!runClear(T.x1 + T.dx * 0.45, T.z1 + T.dz * 0.45, info.halfW)) {
             mag = Math.min(mag, Math.sqrt(2 * 3.2 * Math.max(0, left)) / Math.max(3, B.vmax || 4) + 0.12);
+          }
+          // In thick fuel, no faster than the intake can swallow it: driving faster doesn't fill the hopper any sooner,
+          // it just bulldozes a wave of fuel ahead of the robot into piles (against the other hub, the bumps, walls).
+          if (toFirst < 0.6 && rawHop < cap - 1) {
+            const Fd = view.fuel, Wd = Fd && Fd.where && Fd.where.length >= Fd.count ? Fd.where : null; let nAhead = 0;
+            const fx0 = me.x + T.dx * info.mouthReach, fz0 = me.z + T.dz * info.mouthReach;
+            if (Fd && Fd.pos) for (let k = 0; k < Fd.count; k++) {
+              if (Wd ? Wd[k] > 1 : Fd.pos[3 * k + 1] >= 0.25) continue;
+              const rx = Fd.pos[3 * k] - fx0, rz = Fd.pos[3 * k + 2] - fz0, t = rx * T.dx + rz * T.dz;
+              if (t > -0.1 && t < 1.0 && Math.abs(rz * T.dx - rx * T.dz) < info.mouthHalf + 0.12) nAhead++;
+            }
+            const intakeRate = (cfg && cfg.intake && cfg.intake.rate) || 35;
+            if (nAhead > 6) mag = Math.min(mag, Math.max(0.3, (intakeRate * 1.25) / nAhead / Math.max(3, B.vmax || 4)));
           }
           // a turret firing while it sweeps has to stay under its shooting speed or the game holds the shots
           if (turretFireHere) mag = Math.min(mag, shotSpeedFrac);
@@ -3223,10 +3273,11 @@
       const cur = st && st.curve ? st.curve.slice() : [];
       if (st && st.tNow != null && (!cur.length || st.tNow > cur[cur.length - 1][0])) cur.push([st.tNow, st.ptsNow || 0]);
       const bp = best && best.pts ? best.pts : [];
-      const maxV = niceMax(Math.max(10, ...cur.map((q) => q[1]), ...bp.map((q) => q[1])));
+      const hiV = Math.max(10, ...cur.map((q) => q[1]), ...bp.map((q) => q[1]));
+      const maxV = hiV <= 1300 ? 1300 : niceMax(hiV); // (1300: about the top of the leaderboard)
       const Y = (v) => B - (v / maxV) * (B - T);
       const { X, g } = timeFrame(L, R, T, B);
-      let out = yGrid(L, R, Y, [0, maxV / 2, maxV]) + g;
+      let out = yGrid(L, R, Y, maxV === 1300 ? [0, 650, 1300] : [0, maxV / 2, maxV]) + g;
       if (bp.length > 1) {
         out += `<path d="${linePath(bp, X, Y)}" fill="none" stroke="${GC.orange}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
         const be = bp[bp.length - 1], curEnd = cur.length ? cur[cur.length - 1] : null;
@@ -3303,9 +3354,9 @@
     {
       const L = 28, R = 228, T = 8, B = 56;
       const rs = recent || [];
-      const maxV = niceMax(Math.max(10, ...rs.map((h) => h.reward)));
+      const hiR = Math.max(10, ...rs.map((h) => h.reward)), maxV = hiR <= 1300 ? 1300 : niceMax(hiR);
       const Y = (v) => B - (Math.max(0, v) / maxV) * (B - T);
-      let out = yGrid(L, R, Y, [0, maxV]);
+      let out = yGrid(L, R, Y, [0, maxV / 2, maxV]);
       const band = (R - L) / Math.max(1, rs.length), w = Math.min(24, band * 0.62), cols = [];
       const bi = rs.reduce((b, h, i) => (h.reward > (rs[b] ? rs[b].reward : -1e9) ? i : b), 0);
       rs.forEach((h, i) => {

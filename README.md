@@ -24,7 +24,10 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 - Shoots from just inside its zone where it crosses in (behind the bump or at the trench exit), turns toward the hub
   on the way in, and brakes instead of coasting past its spot.
 - Singleplayer: collects anywhere on the field, including behind the other hub and down the trench lanes (robots that
-  fit drive straight down the middle of the lane).
+  fit drive straight down the middle of the lane). Big piles anywhere on the field are considered, not just nearby ones.
+- Doesn't bulldoze: in thick fuel it drives no faster than its intake can swallow (that fills the hopper just as
+  fast), instead of shoving a wave of fuel into piles against the other hub and its bumps. When a pile does build up
+  there, it sweeps sideways along the other hub and its bumps to clear it.
 - Hub off: passes fuel into its own zone. Hub on: clears that stockpile with quick cycles, sliding along the back wall
   and shooting from wherever it picked the fuel up (in range), and still goes out when the neutral zone has more.
 - Gives up on fuel it can't get (wedged against something) instead of sitting there; no false "intake jammed" from
@@ -62,7 +65,8 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 
 **Shifts**
 - Hub on: goes where the fuel is (neutral zone first, its own zone in the last 5 s of a shift).
-- Hub off: collects and passes, then comes back full and in position just before it starts firing for its shift
+- Hub off: collects and passes (dumpers: a full hopper, then the hopper comes down and it stands and fires the whole
+  load like a normal volley, intake off), then comes back full and in position just before it starts firing for its shift
   (no more sitting at its spot). With a full hopper and a few seconds to spare (teleop), it pushes loose fuel against
   the side wall in front of its trench, and later sweeps that strip up with one run down the trench lane.
 - Hub on: fires the whole load before going for more (it only leaves early with a stuck ball if a big pile is waiting),
@@ -107,10 +111,10 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
     match's stats.
   - *Graphs* (hover any graph for exact numbers):
     - *Points curve*: your points through the match against your best match with that robot, and whether you're
-      ahead or behind it right now.
+      ahead or behind it right now. The scale goes to 1300, about the top of the leaderboard.
     - *Hopper*: fuel aboard over the match (how fast it fills and empties, and how much of the time it's full).
     - *Fuel per volley*: how full the hopper was each time it started firing (hover for how many went in).
-    - *Recent matches*: your last 15 scores with that robot, latest highlighted.
+    - *Recent matches*: your last 15 scores with that robot, latest highlighted (also on a 1300 scale).
   - *Learn*: learn from the pros, the learning chart, what it has learned, post high score.
   - *Options*: buttons that light up when they're on (copy the pros, auto-replay, try new ideas, defense modes,
     auto ready-up) and export / import / reset.
@@ -139,6 +143,7 @@ Full details for each version are in the [update log](CHANGELOG.md).
 
 | Version | What it added | |
 | --- | --- | --- |
+| 2.2.8 | Dumpers pass full loads in a normal volley; no more bulldozing piles against the other hub (and it clears them); graphs scaled to 1300 | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.8.user.js) |
 | 2.2.7 | Graphs tab: points curve against your best match, hopper, fuel per volley, recent matches | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.7.user.js) |
 | 2.2.6 | Toggle switches replaced by buttons that light up when on | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.6.user.js) |
 | 2.2.5 | Compact tabbed panel; turrets hold score steady, fire on the move at their own shoot-on-the-move speed, keep a steady heading while firing, fewer false jams, faster back-wall cleaning; learns under the robot you picked | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.5.user.js) |
