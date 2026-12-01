@@ -100,11 +100,17 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 
 **Panel**
 - Compact: the ON/OFF button sits in the title bar; below it the clock (a ring for the time left in the period),
-  what it's doing, the hub, the score and the hopper. Everything else is in three tabs:
+  what it's doing, the hub, the score and the hopper. Everything else is in four tabs:
   - *Match*: live stats — fuel scored, accuracy (its own shots that reached the hub), points per minute, average load
     per volley, volleys, passes — a bar showing where the time went (collecting, driving, shooting, passing, waiting),
     a session line (matches played, best, average of the last 10) and points by period. After a match it keeps that
     match's stats.
+  - *Graphs* (hover any graph for exact numbers):
+    - *Points curve*: your points through the match against your best match with that robot, and whether you're
+      ahead or behind it right now.
+    - *Hopper*: fuel aboard over the match (how fast it fills and empties, and how much of the time it's full).
+    - *Fuel per volley*: how full the hopper was each time it started firing (hover for how many went in).
+    - *Recent matches*: your last 15 scores with that robot, latest highlighted.
   - *Learn*: learn from the pros, the learning chart, what it has learned, post high score.
   - *Options*: buttons that light up when they're on (copy the pros, auto-replay, try new ideas, defense modes,
     auto ready-up) and export / import / reset.
@@ -133,6 +139,7 @@ Full details for each version are in the [update log](CHANGELOG.md).
 
 | Version | What it added | |
 | --- | --- | --- |
+| 2.2.7 | Graphs tab: points curve against your best match, hopper, fuel per volley, recent matches | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.7.user.js) |
 | 2.2.6 | Toggle switches replaced by buttons that light up when on | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.6.user.js) |
 | 2.2.5 | Compact tabbed panel; turrets hold score steady, fire on the move at their own shoot-on-the-move speed, keep a steady heading while firing, fewer false jams, faster back-wall cleaning; learns under the robot you picked | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.5.user.js) |
 | 2.2.4 | New panel with live match stats; shoots from further out; creeps toward the neutral zone while firing; no small-load trips | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.4.user.js) |

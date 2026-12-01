@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FRSim Rebuilt Learning Bot
 // @namespace    frsim-rebuilt-bot
-// @version      2.2.6
+// @version      2.2.7
 // @description  Drives your robot in FRSim Rebuilt and learns to score more fuel in each shift.
 // @match        https://rebuilt.frsim.com/*
 // @run-at       document-start
@@ -11,7 +11,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '2.2.6';
+  const VERSION = '2.2.7';
   const OTHER_COPY = window.__frsimBot && window.__frsimBot.version !== VERSION ? (window.__frsimBot.version || 'older') : null;
 
   // ---------------------------------------------------------------------------
@@ -1096,6 +1096,10 @@
       MEM.pb[pbKey] = myScore;
       if (old > 0 && !m.pbChecked) { B.saveReplay = { until: performance.now() + 20000, score: myScore, tries: 0 }; }
       if (old > 0) B.note = `New personal best: ${Math.round(myScore)} — press 🏆 to post it to GitHub`;
+      if (!m.multiplayer && m.st && m.st.curve && m.st.curve.length > 20) { // its points curve, to race against in the Graphs tab
+        MEM.pbCurve = MEM.pbCurve || {};
+        MEM.pbCurve[pbKey] = { score: Math.round(myScore), pts: m.st.curve.filter((q, i) => i % 2 === 0).map((q) => [Math.round(q[0]), q[1]]).concat([[Math.round(m.st.tNow || 163), Math.round(myScore)]]) };
+      }
     }
     // update this robot's own strategy, then its archetype's (so similar robots start from what works)
     const learnInto = (LS) => {
@@ -1411,7 +1415,16 @@
         }
         st.prevW = Uint8Array.from(Fw);
       } else if (rawHop < st.prevHop) { const d = st.prevHop - rawHop; if (cat === 'pass') st.passed += d; else if (cat === 'shoot' || held.has('Space')) st.fired += d; }
-      if (cat === 'shoot' && st.prevCat !== 'shoot') { st.volleys++; st.loadSum += rawHop; }
+      // for the graphs: points and hopper over match time, and each volley
+      const tmS = matchTime(ph, view.clock);
+      if (tmS != null) {
+        const scT = view.score && view.score[robot.alliance];
+        st.ptsNow = scT && typeof scT.total === 'number' ? scT.total : (st.ptsNow || 0); st.tNow = tmS; st.cap = capRaw;
+        const cv = st.curve || (st.curve = []), hc = st.hopC || (st.hopC = []);
+        if (!cv.length || tmS - cv[cv.length - 1][0] >= 1) cv.push([Math.round(tmS * 10) / 10, st.ptsNow]);
+        if (!hc.length || tmS - hc[hc.length - 1][0] >= 0.5) hc.push([Math.round(tmS * 10) / 10, rawHop]);
+      }
+      if (cat === 'shoot' && st.prevCat !== 'shoot') { st.volleys++; st.loadSum += rawHop; (st.vols || (st.vols = [])).push({ t: tmS, load: rawHop, f0: st.fired, h0: st.hit || 0 }); }
       st.prevHop = rawHop; st.prevCat = cat;
     }
     // Route over the bumps instead of the trenches when we won't fit: robots that are too tall, and
@@ -2796,12 +2809,26 @@
     .meter>div::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(-45deg,#ffffff26 0 5px,transparent 5px 10px);animation:stripes 1s linear infinite;background-size:14px 14px}
     @keyframes stripes{to{background-position:14px 0}}
     .num{font-variant-numeric:tabular-nums;font-weight:600;font-size:11px;white-space:nowrap}
-    .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;border-radius:9px;background:#060910;border:1px solid var(--line)}
+    .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:2px;border-radius:9px;background:#060910;border:1px solid var(--line)}
     .tab{all:unset;cursor:pointer;text-align:center;padding:4px 0;border-radius:7px;font-weight:700;font-size:10.5px;color:var(--muted);letter-spacing:.3px}
     .tab:hover{color:var(--text)}
-    .card[data-tab="match"] [data-a="tab:match"],.card[data-tab="learn"] [data-a="tab:learn"],.card[data-tab="opts"] [data-a="tab:opts"]{background:var(--panel);color:var(--text);box-shadow:0 0 0 1px var(--line) inset}
+    .card[data-tab="match"] [data-a="tab:match"],.card[data-tab="graphs"] [data-a="tab:graphs"],.card[data-tab="learn"] [data-a="tab:learn"],.card[data-tab="opts"] [data-a="tab:opts"]{background:var(--panel);color:var(--text);box-shadow:0 0 0 1px var(--line) inset}
     [data-pane]{display:none;gap:7px}
-    .card[data-tab="match"] [data-pane="match"],.card[data-tab="learn"] [data-pane="learn"],.card[data-tab="opts"] [data-pane="opts"]{display:grid}
+    .card[data-tab="match"] [data-pane="match"],.card[data-tab="graphs"] [data-pane="graphs"],.card[data-tab="learn"] [data-pane="learn"],.card[data-tab="opts"] [data-pane="opts"]{display:grid}
+    .gbox .spread{align-items:center}
+    .gkey{display:flex;gap:8px;font-size:9.5px;color:var(--muted);white-space:nowrap}
+    .gkey i{display:inline-block;width:10px;height:2px;border-radius:2px;margin-right:4px;vertical-align:3px}
+    svg.g{display:block;width:100%;height:auto;margin-top:4px;overflow:visible;touch-action:none}
+    svg.g text{font:500 8.5px system-ui,sans-serif;fill:var(--muted)}
+    svg.g text.v{font-weight:700;fill:var(--text)}
+    .gnote{font-size:10px;color:var(--muted);margin-top:3px}
+    .gtip{position:absolute;z-index:3;pointer-events:none;min-width:96px;padding:6px 8px;border-radius:8px;background:#0b0f19f2;border:1px solid var(--line);
+      box-shadow:0 6px 18px #000a;font-size:10.5px;line-height:1.35;display:none}
+    .gtip .h{color:var(--muted);font-size:9.5px;margin-bottom:2px}
+    .gtip .r{display:flex;align-items:center;gap:6px;white-space:nowrap}
+    .gtip .r b{font-weight:800;font-variant-numeric:tabular-nums}
+    .gtip .r i{display:inline-block;width:10px;height:2px;border-radius:2px}
+    .gtip .r span{color:var(--muted)}
     .box{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 8px}
     .spread{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
     .muted{color:var(--muted);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2900,6 +2927,7 @@
 
           <div class="tabs">
             <button class="tab" data-a="tab:match">Match</button>
+            <button class="tab" data-a="tab:graphs">Graphs</button>
             <button class="tab" data-a="tab:learn">Learn</button>
             <button class="tab" data-a="tab:opts">Options</button>
           </div>
@@ -2922,6 +2950,26 @@
             <div class="box">
               <div class="spread"><span class="lbl">Points by period</span></div>
               <div class="bars" data-e="bars">${BAR_PHASES.map((p) => `<div class="bar" data-p="${p}"><em>0</em><div style="height:3px"></div><span>${BAR_SHORT[p]}</span></div>`).join('')}</div>
+            </div>
+          </section>
+
+          <section data-pane="graphs">
+            <div class="box gbox">
+              <div class="spread"><span class="lbl">Points curve</span><span class="gkey"><span><i style="background:#338ced"></i>This match</span><span data-e="g_bestkey"><i style="background:#e76624"></i>Best</span></span></div>
+              <svg class="g" data-e="g_pts" data-g="pts" viewBox="0 0 236 104" role="img" aria-label="Points over the match"></svg>
+              <div class="gnote" data-e="g_ptsnote"></div>
+            </div>
+            <div class="box gbox">
+              <div class="spread"><span class="lbl">Hopper</span><span class="muted" data-e="g_hopmeta"></span></div>
+              <svg class="g" data-e="g_hop" data-g="hop" viewBox="0 0 236 70" role="img" aria-label="Fuel in the hopper over the match"></svg>
+            </div>
+            <div class="box gbox">
+              <div class="spread"><span class="lbl">Fuel per volley</span><span class="muted" data-e="g_volmeta"></span></div>
+              <svg class="g" data-e="g_vol" data-g="vol" viewBox="0 0 236 70" role="img" aria-label="Fuel aboard at each volley"></svg>
+            </div>
+            <div class="box gbox">
+              <div class="spread"><span class="lbl">Recent matches</span><span class="muted" data-e="g_recmeta"></span></div>
+              <svg class="g" data-e="g_rec" data-g="rec" viewBox="0 0 236 70" role="img" aria-label="Scores of recent matches with this robot"></svg>
             </div>
           </section>
 
@@ -2966,12 +3014,17 @@
             <div class="hint">Press <kbd>\`</kbd> anytime to take over</div>
           </section>
         </div>
+        <div class="gtip" data-e="gtip"></div>
         <div class="toast" data-e="toast"></div>
       </div>`;
     document.body.appendChild(host);
     card = root.querySelector('.card');
     root.querySelectorAll('[data-e]').forEach((n) => { els[n.dataset.e] = n; });
     root.querySelectorAll('[data-a]').forEach((n) => { els['a_' + n.dataset.a] = n; });
+    root.querySelectorAll('svg.g').forEach((svg) => {
+      const mv = (e) => { B.gHover = { name: svg.dataset.g, cx: e.clientX, cy: e.clientY }; showGraphTip(B.gHover); };
+      svg.addEventListener('pointermove', mv); svg.addEventListener('pointerdown', mv); svg.addEventListener('pointerleave', hideGraphTip);
+    });
 
     // position + drag
     const pos = SETTINGS.pos || { left: null, top: null };
@@ -3031,7 +3084,7 @@
       const btn = e.target.closest('[data-a]'); if (!btn) return;
       const a = btn.dataset.a;
       if (a === 'toggle') setEnabled(!SETTINGS.enabled);
-      if (a.startsWith('tab:')) { SETTINGS.tab = a.slice(4); saveSettings(); card.dataset.tab = SETTINGS.tab; }
+      if (a.startsWith('tab:')) { SETTINGS.tab = a.slice(4); saveSettings(); card.dataset.tab = SETTINGS.tab; B.gDrawAt = 0; hideGraphTip(); safePanel(); }
       if (a === 'replay') { SETTINGS.autoReplay = !SETTINGS.autoReplay; saveSettings(); }
       if (a === 'explore') { SETTINGS.explore = !SETTINGS.explore; saveSettings(); }
       if (a === 'defense') { SETTINGS.defense = !SETTINGS.defense; saveSettings(); }
@@ -3138,6 +3191,173 @@
     el.lastElementChild.textContent = text;
   };
 
+  // ---- Graphs tab: points curve (vs the best match), hopper, fuel per volley, recent matches ----
+  const GC = { blue: '#338ced', orange: '#e76624', dim: '#3a4560', grid: '#ffffff14', surf: '#121929' };
+  const GEO = {};
+  const MATCH_END = 163;
+  const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const phaseAt = (t) => { for (const k of Object.keys(PHASE_T)) { const [a, d] = PHASE_T[k]; if (t >= a && t < a + d) return k; } return 'endgame'; };
+  const niceMax = (v) => { const m = Math.max(5, v), p = Math.pow(10, Math.floor(Math.log10(m))); for (const k of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (k * p >= m) return k * p; return 10 * p; };
+  const valAt = (pts, t) => { if (!pts || !pts.length || t < pts[0][0] - 0.5 || t > pts[pts.length - 1][0] + 0.5) return null; let v = pts[0][1]; for (const q of pts) { if (q[0] > t) break; v = q[1]; } return v; };
+  const timeFrame = (L, R, T, B) => {
+    const X = (t) => L + (Math.max(0, Math.min(MATCH_END, t)) / MATCH_END) * (R - L);
+    let g = '';
+    for (const k of BAR_PHASES) {
+      const [a, d] = PHASE_T[k];
+      if (a > 0) g += `<line x1="${X(a).toFixed(1)}" x2="${X(a).toFixed(1)}" y1="${T}" y2="${B}" stroke="${GC.grid}"/>`;
+      g += `<text x="${X(a + d / 2).toFixed(1)}" y="${B + 10}" text-anchor="middle">${BAR_SHORT[k]}</text>`;
+    }
+    return { X, g };
+  };
+  const yGrid = (L, R, Y, ticks) => ticks.map((v) => `<line x1="${L}" x2="${R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${GC.grid}"/><text x="${L - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${Math.round(v)}</text>`).join('');
+  const linePath = (pts, X, Y) => pts.map((q, i) => `${i ? 'L' : 'M'}${X(q[0]).toFixed(1)},${Y(q[1]).toFixed(1)}`).join('');
+  const colPath = (x, y, w, B) => { const r = Math.min(4, w / 2, Math.max(0, B - y)); return `M${x.toFixed(1)},${B}V${(y + r).toFixed(1)}Q${x.toFixed(1)},${y.toFixed(1)} ${(x + r).toFixed(1)},${y.toFixed(1)}H${(x + w - r).toFixed(1)}Q${(x + w).toFixed(1)},${y.toFixed(1)} ${(x + w).toFixed(1)},${(y + r).toFixed(1)}V${B}Z`; };
+  const tipRow = (color, val, label) => `<div class="r"><i style="background:${color}"></i><b>${val}</b><span>${label}</span></div>`;
+  const crosshair = (T, B) => `<line data-x x1="0" x2="0" y1="${T}" y2="${B}" stroke="#ffffff66" stroke-width="1" visibility="hidden"/>`;
+  const empty = (L, R, T, B, msg) => `<text x="${(L + R) / 2}" y="${(T + B) / 2 + 3}" text-anchor="middle">${msg}</text>`;
+
+  const renderGraphs = (st, best, live, recent, robot) => {
+    // 1. points curve: this match against the best match with this robot (same mode)
+    {
+      const L = 28, R = 228, T = 6, B = 86;
+      const cur = st && st.curve ? st.curve.slice() : [];
+      if (st && st.tNow != null && (!cur.length || st.tNow > cur[cur.length - 1][0])) cur.push([st.tNow, st.ptsNow || 0]);
+      const bp = best && best.pts ? best.pts : [];
+      const maxV = niceMax(Math.max(10, ...cur.map((q) => q[1]), ...bp.map((q) => q[1])));
+      const Y = (v) => B - (v / maxV) * (B - T);
+      const { X, g } = timeFrame(L, R, T, B);
+      let out = yGrid(L, R, Y, [0, maxV / 2, maxV]) + g;
+      if (bp.length > 1) {
+        out += `<path d="${linePath(bp, X, Y)}" fill="none" stroke="${GC.orange}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        const be = bp[bp.length - 1], curEnd = cur.length ? cur[cur.length - 1] : null;
+        if (!curEnd || X(be[0]) - X(curEnd[0]) > 30 || Math.abs(Y(be[1]) - Y(curEnd[1])) > 12) out += `<text class="v" x="${(X(be[0]) - 2).toFixed(1)}" y="${(Y(be[1]) - 5).toFixed(1)}" text-anchor="end">${Math.round(be[1])}</text>`;
+      }
+      if (cur.length > 1) {
+        const e = cur[cur.length - 1], ex = X(e[0]), ey = Y(e[1]), right = ex > R - 34;
+        out += `<path d="${linePath(cur, X, Y)}L${ex.toFixed(1)},${B}L${X(cur[0][0]).toFixed(1)},${B}Z" fill="${GC.blue}" opacity=".1"/>`;
+        out += `<path d="${linePath(cur, X, Y)}" fill="none" stroke="${GC.blue}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        out += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="4" fill="${GC.blue}" stroke="${GC.surf}" stroke-width="2"/>`;
+        out += `<text class="v" x="${(right ? ex - 7 : ex + 7).toFixed(1)}" y="${(ey - 5).toFixed(1)}" text-anchor="${right ? 'end' : 'start'}">${Math.round(e[1])}</text>`;
+      } else if (bp.length < 2) out += empty(L, R, T, B, 'Fills in as you play a match');
+      els.g_pts.innerHTML = out + crosshair(T, B);
+      els.g_bestkey.style.display = bp.length > 1 ? '' : 'none';
+      const now = cur.length ? cur[cur.length - 1] : null, bNow = now ? valAt(bp, now[0]) : null;
+      els.g_ptsnote.textContent = !now ? (bp.length ? `Best match: ${best.score} — race it next match` : 'Your best match’s curve shows up here once you have one')
+        : !live ? `Final ${Math.round(now[1])}${best ? ` · best ${best.score}` : ''}`
+        : bNow == null ? `${Math.round(now[1])} points so far` : `${now[1] >= bNow ? 'Ahead of' : 'Behind'} your best by ${Math.abs(Math.round(now[1] - bNow))} at ${fmtT(now[0])}`;
+      els.g_pts.setAttribute('aria-label', `Points curve: ${now ? Math.round(now[1]) : 0} now${best ? `, best match ${best.score}` : ''}`);
+      GEO.pts = { line: true, L, R, X, toT: (px) => ((px - L) / (R - L)) * MATCH_END, tip: (t) => {
+        const a = valAt(cur, t), b = valAt(bp, t);
+        if (a == null && b == null) return '';
+        return `<div class="h">${PHASE_LABEL[phaseAt(t)] || ''} · ${fmtT(t)}</div>` + (a != null ? tipRow(GC.blue, Math.round(a), 'this match') : '') +
+          (b != null ? tipRow(GC.orange, Math.round(b), 'best match') : '') + (a != null && b != null ? `<div class="r"><span>${a >= b ? 'ahead by' : 'behind by'}</span><b>${Math.abs(Math.round(a - b))}</b></div>` : '');
+      } };
+    }
+    // 2. hopper: fuel aboard over the match (the saw-tooth of fill and fire)
+    {
+      const L = 28, R = 228, T = 6, B = 52;
+      const hc = st && st.hopC ? st.hopC : [], cap = Math.max(1, (st && st.cap) || (robot && robot.hopperCapacity) || 1, ...hc.map((q) => q[1]));
+      const Y = (v) => B - (v / cap) * (B - T);
+      const { X, g } = timeFrame(L, R, T, B);
+      let out = yGrid(L, R, Y, [0, cap]) + g;
+      if (hc.length > 1) {
+        out += `<path d="${linePath(hc, X, Y)}L${X(hc[hc.length - 1][0]).toFixed(1)},${B}L${X(hc[0][0]).toFixed(1)},${B}Z" fill="${GC.blue}" opacity=".1"/>`;
+        out += `<path d="${linePath(hc, X, Y)}" fill="none" stroke="${GC.blue}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      } else out += empty(L, R, T, B, 'Fills in as you play a match');
+      els.g_hop.innerHTML = out + crosshair(T, B);
+      const full = hc.length ? hc.filter((q) => q[1] >= cap * 0.9).length / hc.length : 0;
+      els.g_hopmeta.textContent = hc.length > 1 ? `full ${Math.round(full * 100)}% of the time` : '';
+      GEO.hop = { line: true, L, R, X, toT: (px) => ((px - L) / (R - L)) * MATCH_END, tip: (t) => {
+        const a = valAt(hc, t); if (a == null) return '';
+        return `<div class="h">${PHASE_LABEL[phaseAt(t)] || ''} · ${fmtT(t)}</div>` + tipRow(GC.blue, `${a} / ${cap}`, 'aboard');
+      } };
+    }
+    // 3. fuel per volley: how full the hopper was each time it started firing
+    {
+      const L = 28, R = 228, T = 8, B = 56;
+      const vs = st && st.vols ? st.vols.slice(-24) : [], off = st && st.vols ? st.vols.length - vs.length : 0;
+      const maxV = niceMax(Math.max(5, ...vs.map((v) => v.load)));
+      const Y = (v) => B - (v / maxV) * (B - T);
+      let out = yGrid(L, R, Y, [0, maxV]);
+      const band = (R - L) / Math.max(1, vs.length), w = Math.min(24, band * 0.62), cols = [];
+      const top = vs.reduce((bi, v, i) => (v.load > (vs[bi] ? vs[bi].load : -1) ? i : bi), 0);
+      vs.forEach((v, i) => {
+        const x = L + band * i + (band - w) / 2, y = Y(v.load);
+        out += `<path data-i="${i}" d="${colPath(x, y, w, B)}" fill="${GC.blue}"/>`;
+        if (i === top && v.load > 0) out += `<text class="v" x="${(x + w / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" text-anchor="middle">${v.load}</text>`;
+        cols.push({ x0: L + band * i, x1: L + band * (i + 1) });
+      });
+      if (vs.length) { out += `<text x="${L + band / 2}" y="${B + 10}" text-anchor="middle">${off + 1}</text>`; if (vs.length > 1) out += `<text x="${R - band / 2}" y="${B + 10}" text-anchor="middle">${off + vs.length}</text>`; }
+      else out += empty(L, R, T, B, 'No volleys yet');
+      els.g_vol.innerHTML = out;
+      els.g_volmeta.textContent = vs.length ? `${st.vols.length} volleys · avg ${Math.round(st.loadSum / Math.max(1, st.volleys))}` : '';
+      GEO.vol = { cols, tip: (i) => {
+        const v = vs[i]; if (!v) return '';
+        const all = st.vols, k = off + i, next = all[k + 1];
+        const fired = (next ? next.f0 : st.fired) - v.f0, hits = (next ? next.h0 : st.hit || 0) - v.h0;
+        return `<div class="h">Volley ${k + 1} · ${PHASE_LABEL[phaseAt(v.t || 0)] || ''} · ${fmtT(v.t || 0)}</div>` + tipRow(GC.blue, v.load, 'aboard at the start') +
+          `<div class="r"><b>${fired}</b><span>fired before the next</span></div><div class="r"><b>${hits}</b><span>went in</span></div>`;
+      } };
+    }
+    // 4. recent matches with this robot (same mode); the latest is highlighted
+    {
+      const L = 28, R = 228, T = 8, B = 56;
+      const rs = recent || [];
+      const maxV = niceMax(Math.max(10, ...rs.map((h) => h.reward)));
+      const Y = (v) => B - (Math.max(0, v) / maxV) * (B - T);
+      let out = yGrid(L, R, Y, [0, maxV]);
+      const band = (R - L) / Math.max(1, rs.length), w = Math.min(24, band * 0.62), cols = [];
+      const bi = rs.reduce((b, h, i) => (h.reward > (rs[b] ? rs[b].reward : -1e9) ? i : b), 0);
+      rs.forEach((h, i) => {
+        const x = L + band * i + (band - w) / 2, y = Y(h.reward), lastOne = i === rs.length - 1;
+        out += `<path data-i="${i}" d="${colPath(x, y, w, B)}" fill="${lastOne ? GC.blue : GC.dim}"/>`;
+        if (i === bi || lastOne) out += `<text class="v" x="${(x + w / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" text-anchor="middle">${Math.round(h.reward)}</text>`;
+        cols.push({ x0: L + band * i, x1: L + band * (i + 1) });
+      });
+      if (!rs.length) out += empty(L, R, T, B, 'Finish a match to see it here');
+      els.g_rec.innerHTML = out;
+      const avg = rs.length ? rs.reduce((a, h) => a + h.reward, 0) / rs.length : 0;
+      els.g_recmeta.textContent = rs.length ? `last ${rs.length} · avg ${Math.round(avg)}` : '';
+      GEO.rec = { cols, tip: (i) => {
+        const h = rs[i]; if (!h) return '';
+        const ago = Math.max(0, Math.round((Date.now() - h.t) / 60000));
+        return `<div class="h">${i === rs.length - 1 ? 'Latest match' : `${rs.length - i} matches ago`} · ${ago < 60 ? ago + ' min ago' : Math.round(ago / 60) + ' h ago'}</div>` +
+          tipRow(i === rs.length - 1 ? GC.blue : GC.dim, Math.round(h.reward), 'points') + `<div class="r"><b>${Math.round(h.auto || 0)}</b><span>in auto</span></div>`;
+      } };
+    }
+    if (B.gHover) showGraphTip(B.gHover); // keep the read-out up through a redraw
+  };
+  const hideGraphTip = () => {
+    B.gHover = null;
+    if (els.gtip) els.gtip.style.display = 'none';
+    root && root.querySelectorAll('svg.g [data-x]').forEach((n) => n.setAttribute('visibility', 'hidden'));
+    root && root.querySelectorAll('svg.g path[data-i]').forEach((n) => n.removeAttribute('opacity'));
+  };
+  const showGraphTip = (hv) => {
+    const geo = GEO[hv.name], svg = els['g_' + hv.name];
+    if (!geo || !svg || !card) return;
+    const r = svg.getBoundingClientRect(); if (!r.width) return;
+    const px = (hv.cx - r.left) * (236 / r.width);
+    let html = '';
+    if (geo.line) {
+      const t = Math.max(0, Math.min(MATCH_END, geo.toT(px)));
+      const xl = svg.querySelector('[data-x]');
+      if (xl) { const x = geo.X(t).toFixed(1); xl.setAttribute('x1', x); xl.setAttribute('x2', x); xl.setAttribute('visibility', px >= geo.L - 4 && px <= geo.R + 4 ? 'visible' : 'hidden'); }
+      html = px >= geo.L - 4 && px <= geo.R + 4 ? geo.tip(t) : '';
+    } else {
+      const i = geo.cols.findIndex((c) => px >= c.x0 && px < c.x1);
+      svg.querySelectorAll('path[data-i]').forEach((n) => (+n.dataset.i === i ? n.removeAttribute('opacity') : n.setAttribute('opacity', i >= 0 ? '.55' : '1')));
+      html = i >= 0 ? geo.tip(i) : '';
+    }
+    const tip = els.gtip;
+    if (!html) { tip.style.display = 'none'; return; }
+    tip.innerHTML = html; tip.style.display = 'block';
+    const cr = card.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = hv.cx - cr.left + 12; if (left + tw > cr.width - 6) left = hv.cx - cr.left - tw - 12;
+    let top = hv.cy - cr.top - th - 10; if (top < 4) top = hv.cy - cr.top + 14;
+    tip.style.left = Math.max(4, left) + 'px'; tip.style.top = top + 'px';
+  };
+
   const renderPanel = () => {
     if (!card) return;
     const view = GAME && GAME.view;
@@ -3184,7 +3404,7 @@
     els.hop.style.width = cap ? Math.min(100, (hop / cap) * 100) + '%' : '0%';
 
     // per-phase points
-    const gains = m ? m.phaseGain : (MEM.history.length ? Object.fromEntries([['auto', MEM.history.at(-1).auto], ...SHIFT_PHASES.map((p, i) => [p, MEM.history.at(-1).perShift[i]])]) : {});
+    const gains = m ? m.phaseGain : (MEM.history.length ? Object.fromEntries([['auto', MEM.history.at(-1).auto], ...SHIFT_PHASES.map((p, i) => [p, (MEM.history.at(-1).perShift || [])[i]])]) : {});
     const total = BAR_PHASES.reduce((a, p) => a + (gains[p] || 0), 0);
     // the game's own score for our alliance (matches the scoreboard); bars = our fuel points by phase
     const scNow = view && view.score && robot && view.score[robot.alliance];
@@ -3284,6 +3504,14 @@
       : (m.changed.length
         ? `<span class="chip new" title="${m.changed.map((k) => PARAMS[k].label).join(', ')}">Trying ${m.changed.length} tweak${m.changed.length > 1 ? 's' : ''}: ${m.changed.map((k) => PARAMS[k].short).join(', ')}</span>`
         : '<span class="chip">Same plan as last time</span>');
+
+    // graphs (only while their tab is open; redrawn about once a second)
+    if ((SETTINGS.tab || 'match') === 'graphs' && performance.now() - (B.gDrawAt || 0) > 900) {
+      B.gDrawAt = performance.now();
+      const stG = m && m.st ? m.st : B.lastStats;
+      const bestG = MEM.pbCurve && robot ? MEM.pbCurve[`${robot.team}:${mk}`] : null;
+      renderGraphs(stG, bestG, !!(m && m.st), MEM.history.filter(sameMode).slice(-15), robot);
+    }
 
     // brain
     if (els.brain.open || !els.params.childElementCount) {

@@ -7,6 +7,22 @@ To install any version (including older ones, to go back), use the links in the
 
 ---
 
+## 2.2.7 — 1 December 2026
+
+New **Graphs** tab in the panel (hover or tap any graph for exact numbers):
+- **Points curve:** your points through the match (blue) against your best match with that robot in that mode
+  (orange), with a line under it telling you whether you're ahead or behind your best right now. The best match's
+  curve is saved automatically whenever you set a new best (singleplayer). Matches before 2.2.7 have no curve,
+  so the orange line appears after your next new best.
+- **Hopper:** fuel aboard over the whole match — you can see each fill-and-fire cycle and how much of the time the
+  hopper was full.
+- **Fuel per volley:** how full the hopper was each time it started firing; hover a bar for how many it fired and
+  how many went in.
+- **Recent matches:** your last 15 scores with that robot (same mode), the latest highlighted, best and latest
+  labelled.
+
+After a match the graphs keep showing that match until the next one starts. No change to how the bot plays.
+
 ## 2.2.6 — 1 December 2026
 
 - The panel's toggle switches are now buttons that light up when they're on: the **⏻ ON/OFF** button in the title
