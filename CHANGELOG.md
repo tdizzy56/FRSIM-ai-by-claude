@@ -7,6 +7,13 @@ To install any version (including older ones, to go back), use the links in the
 
 ---
 
+## 2.2.6 — 1 December 2026
+
+- The panel's toggle switches are now buttons that light up when they're on: the **⏻ ON/OFF** button in the title
+  bar glows green while the bot is driving, and the Options buttons (Copy the pros, Auto-replay, Try new ideas,
+  Defense, Auto ready-up, Defense only, Bump defense) glow with a lit dot when on. Buttons press down when clicked.
+- No change to how the bot plays.
+
 ## 2.2.5 — 1 December 2026
 
 **Panel**

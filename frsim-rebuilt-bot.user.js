@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FRSim Rebuilt Learning Bot
 // @namespace    frsim-rebuilt-bot
-// @version      2.2.5
+// @version      2.2.6
 // @description  Drives your robot in FRSim Rebuilt and learns to score more fuel in each shift.
 // @match        https://rebuilt.frsim.com/*
 // @run-at       document-start
@@ -11,7 +11,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '2.2.5';
+  const VERSION = '2.2.6';
   const OTHER_COPY = window.__frsimBot && window.__frsimBot.version !== VERSION ? (window.__frsimBot.version || 'older') : null;
 
   // ---------------------------------------------------------------------------
@@ -2758,12 +2758,15 @@
     .sp{flex:1}
     .icon{all:unset;cursor:pointer;width:22px;height:22px;display:grid;place-items:center;border-radius:6px;color:var(--muted);flex:none}
     .icon:hover{background:#ffffff12;color:var(--text)}
-    .tgl{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 8px 3px 4px;border-radius:99px;background:#ffffff0a;border:1px solid var(--line);flex:none}
-    .tgl b{font-size:10.5px;font-weight:700;color:var(--muted)}
-    .tgl.on{border-color:color-mix(in srgb,var(--good) 50%,var(--line));background:#10b98114} .tgl.on b{color:var(--good)}
-    .knob{width:28px;height:16px;border-radius:99px;background:#33405c;position:relative;transition:background .2s;flex:none}
-    .knob::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px #0006}
-    .on .knob{background:var(--good)} .on .knob::after{transform:translateX(12px)}
+    .tgl{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:5px;padding:4px 10px 4px 8px;border-radius:8px;flex:none;
+      background:linear-gradient(180deg,#1b2336,#111827);border:1px solid var(--line);color:var(--muted);box-shadow:0 2px 0 #05070c,inset 0 1px 0 #ffffff0d;
+      transition:background .15s,color .15s,box-shadow .15s,transform .08s}
+    .tgl svg{width:12px;height:12px;flex:none}
+    .tgl b{font-size:10.5px;font-weight:800;letter-spacing:.6px}
+    .tgl:hover{color:var(--text)}
+    .tgl.on{color:#04120c;border-color:#6ee7b7;background:linear-gradient(180deg,#5eead4,var(--good));
+      box-shadow:0 2px 0 #047857,0 0 14px #34d39999,0 0 2px #fff inset}
+    .tgl:active,.mini:active{transform:translateY(2px);box-shadow:0 0 0 #000,inset 0 2px 4px #0008}
     .body{padding:8px;display:grid;gap:7px;overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#33405c transparent}
     .hud{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}
     .ringbox{display:grid;place-items:center;width:54px;height:54px}
@@ -2834,8 +2837,16 @@
     .param .fill{position:absolute;inset:0 auto 0 0;border-radius:99px;background:color-mix(in srgb,var(--accent) 70%,transparent)}
     .param .try{position:absolute;top:-3px;width:3px;height:9px;border-radius:2px;background:#c4b5fd;transform:translateX(-1px)}
     .opts{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-    .mini{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:10.5px;line-height:1.2}
-    .mini .knob{width:22px;height:13px}.mini .knob::after{width:9px;height:9px;top:2px;left:2px}.mini.on .knob::after{transform:translateX(9px)}
+    .mini{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 8px;border-radius:8px;
+      font-size:10.5px;font-weight:700;line-height:1.2;text-align:center;color:var(--muted);
+      background:linear-gradient(180deg,#1b2336,#111827);border:1px solid var(--line);box-shadow:0 2px 0 #05070c,inset 0 1px 0 #ffffff0d;
+      transition:background .15s,color .15s,box-shadow .15s,border-color .15s,transform .08s}
+    .mini::before{content:"";width:6px;height:6px;border-radius:50%;background:#2b3854;flex:none;transition:background .15s,box-shadow .15s}
+    .mini:hover{color:var(--text)}
+    .mini.on{color:#fff;border-color:color-mix(in srgb,var(--accent) 75%,#fff);
+      background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 70%,#fff 8%),color-mix(in srgb,var(--accent) 55%,#0a0e17));
+      box-shadow:0 2px 0 color-mix(in srgb,var(--accent) 45%,#000),0 0 12px color-mix(in srgb,var(--accent) 55%,transparent),inset 0 1px 0 #ffffff40}
+    .mini.on::before{background:#fff;box-shadow:0 0 6px #fff,0 0 10px var(--accent)}
     .mini.wide{grid-column:1/-1}
     .btns{display:flex;gap:4px}
     .btn{all:unset;box-sizing:border-box;cursor:pointer;flex:1;text-align:center;padding:5px 0;border-radius:7px;background:#ffffff0b;border:1px solid var(--line);font-weight:600;font-size:10.5px}
@@ -2867,7 +2878,7 @@
           <div class="hgrp"><div class="title">Rebuilt Bot</div><div class="team" data-e="team"></div></div>
           <div class="minline"><span class="pill" data-e="minpill"><i></i><span></span></span><span class="num" data-e="minscore"></span></div>
           <div class="sp"></div>
-          <button class="tgl" data-a="toggle" title="Autopilot on/off — or press \` anytime to take over"><span class="knob"></span><b data-e="swtitle">Off</b></button>
+          <button class="tgl" data-a="toggle" aria-pressed="false" title="Autopilot on/off — or press \` anytime to take over"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><b data-e="swtitle">OFF</b></button>
           <button class="icon" data-a="min" title="Minimise">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14"/></svg>
           </button>
@@ -2939,13 +2950,13 @@
 
           <section data-pane="opts">
             <div class="opts">
-              <button class="mini wide" data-a="copypros" title="Singleplayer: replay the best learned run for this robot 1:1 — same path, same heading, shooting, passing and intaking when they did. Learn from the leaderboard or a replay file first."><div class="knob"></div>Copy the pros (1:1)</button>
-              <button class="mini" data-a="replay"><div class="knob"></div>Auto-replay</button>
-              <button class="mini" data-a="explore"><div class="knob"></div>Try new ideas</button>
-              <button class="mini" data-a="defense" title="Only in multiplayer, and only while our hub is off"><div class="knob"></div>Defense (MP)</button>
-              <button class="mini" data-a="ready" title="Press Ready in multiplayer rooms"><div class="knob"></div>Auto ready-up</button>
-              <button class="mini" data-a="defonly" title="Multiplayer: play only defense all teleop, keeping them in their zone"><div class="knob"></div>Defense only</button>
-              <button class="mini" data-a="bumponly" title="Multiplayer: spend all teleop guarding the two bumps and ramming anyone crossing"><div class="knob"></div>Bump defense</button>
+              <button class="mini wide" aria-pressed="false" data-a="copypros" title="Singleplayer: replay the best learned run for this robot 1:1 — same path, same heading, shooting, passing and intaking when they did. Learn from the leaderboard or a replay file first.">Copy the pros (1:1)</button>
+              <button class="mini" aria-pressed="false" data-a="replay">Auto-replay</button>
+              <button class="mini" aria-pressed="false" data-a="explore">Try new ideas</button>
+              <button class="mini" aria-pressed="false" data-a="defense" title="Only in multiplayer, and only while our hub is off">Defense (MP)</button>
+              <button class="mini" aria-pressed="false" data-a="ready" title="Press Ready in multiplayer rooms">Auto ready-up</button>
+              <button class="mini" aria-pressed="false" data-a="defonly" title="Multiplayer: play only defense all teleop, keeping them in their zone">Defense only</button>
+              <button class="mini" aria-pressed="false" data-a="bumponly" title="Multiplayer: spend all teleop guarding the two bumps and ramming anyone crossing">Bump defense</button>
             </div>
             <div class="btns">
               <button class="btn" data-a="export">Export brain</button>
@@ -3137,7 +3148,7 @@
     card.classList.toggle('min', !SETTINGS.panelOpen);
     card.classList.toggle('red', !!(robot && robot.alliance === 'red'));
     els.a_toggle.classList.toggle('on', SETTINGS.enabled);
-    els.swtitle.textContent = SETTINGS.enabled ? 'On' : 'Off';
+    els.swtitle.textContent = SETTINGS.enabled ? 'ON' : 'OFF';
     card.dataset.tab = SETTINGS.tab || 'match';
     els.a_replay.classList.toggle('on', SETTINGS.autoReplay);
     els.a_explore.classList.toggle('on', SETTINGS.explore);
@@ -3146,6 +3157,7 @@
     els.a_defonly.classList.toggle('on', SETTINGS.defenseOnly);
     els.a_bumponly.classList.toggle('on', SETTINGS.bumpOnly);
     els.a_copypros.classList.toggle('on', !!SETTINGS.replicatePros);
+    for (const k of ['toggle', 'replay', 'explore', 'defense', 'ready', 'defonly', 'bumponly', 'copypros']) els['a_' + k].setAttribute('aria-pressed', els['a_' + k].classList.contains('on'));
 
     const cfg = robot && findRobotConfig(robot.team);
     const kind = B.info ? [B.info.turret && (B.info.dumper ? 'turret dumper' : 'turret'), !B.info.turret && B.info.dumper && 'dumper', B.info.lidX && 'expandable hopper', B.info.blocker && 'blocker'].filter(Boolean).join(', ') : '';

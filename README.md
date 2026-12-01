@@ -11,7 +11,7 @@ leaderboard's best players.
 1. Install Violentmonkey in your browser.
 2. Open [`frsim-rebuilt-bot.user.js`](frsim-rebuilt-bot.user.js), click **Raw**, and let Violentmonkey install it
    (or create a new script in Violentmonkey and paste the file in). Keep only one copy turned on.
-3. Reload rebuilt.frsim.com, start a match, and press <kbd>`</kbd> (backquote) or flip the **On/Off** switch in the panel's title bar.
+3. Reload rebuilt.frsim.com, start a match, and press <kbd>`</kbd> (backquote) or press the **⏻ ON/OFF** button in the panel's title bar (it lights up green when the bot is driving).
 
 Keep the game tab visible while it plays — browsers slow down scripts in background tabs.
 
@@ -38,7 +38,7 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 - *Copy the pros (1:1)* (singleplayer): replays the best learned run for your robot second by second — same path,
   same heading, shooting, passing and intaking when they did (mirrored if you're on the other alliance). Those matches
   don't change what the bot has learned for its own plan.
-- Even with the switch off, it uses the pros' shooting spots and pickup runs (when there's fuel there now). A new
+- Even with *Copy the pros (1:1)* off, it uses the pros' shooting spots and pickup runs (when there's fuel there now). A new
   lesson is tried for one match and kept only if it scores about as well as what the bot already had.
 
 **High scores**
@@ -99,20 +99,21 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
   Singleplayer could file the match under the robot that was showing first).
 
 **Panel**
-- Compact: the on/off switch sits in the title bar; below it the clock (a ring for the time left in the period),
+- Compact: the ON/OFF button sits in the title bar; below it the clock (a ring for the time left in the period),
   what it's doing, the hub, the score and the hopper. Everything else is in three tabs:
   - *Match*: live stats — fuel scored, accuracy (its own shots that reached the hub), points per minute, average load
     per volley, volleys, passes — a bar showing where the time went (collecting, driving, shooting, passing, waiting),
     a session line (matches played, best, average of the last 10) and points by period. After a match it keeps that
     match's stats.
   - *Learn*: learn from the pros, the learning chart, what it has learned, post high score.
-  - *Options*: the switches and export / import / reset.
+  - *Options*: buttons that light up when they're on (copy the pros, auto-replay, try new ideas, defense modes,
+    auto ready-up) and export / import / reset.
 
 **Multiplayer**
 - Readies up by itself (never presses Start in a room).
 - Fills its hopper, then plays defense while its hub is off: keeps opponents in their zone, guards the bumps and
   trenches, blocks shots with MadTown 1323 (not against robots too tall to block).
-- *Defense only* and *Bump defense only* switches. Backs off before pinning fouls and leaves climbers alone.
+- *Defense only* and *Bump defense only* buttons. Backs off before pinning fouls and leaves climbers alone.
 
 ## Fair play
 
@@ -132,6 +133,7 @@ Full details for each version are in the [update log](CHANGELOG.md).
 
 | Version | What it added | |
 | --- | --- | --- |
+| 2.2.6 | Toggle switches replaced by buttons that light up when on | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.6.user.js) |
 | 2.2.5 | Compact tabbed panel; turrets hold score steady, fire on the move at their own shoot-on-the-move speed, keep a steady heading while firing, fewer false jams, faster back-wall cleaning; learns under the robot you picked | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.5.user.js) |
 | 2.2.4 | New panel with live match stats; shoots from further out; creeps toward the neutral zone while firing; no small-load trips | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.4.user.js) |
 | 2.2.3 | Empties the hopper before leaving the hub; turrets two full swipes in auto; fuel pushing; better return timing; 1:1 copy fixes | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.3.user.js) |
