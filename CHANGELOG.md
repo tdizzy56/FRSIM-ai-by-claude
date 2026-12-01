@@ -7,6 +7,32 @@ To install any version (including older ones, to go back), use the links in the
 
 ---
 
+## 2.3.0 — 1 December 2026
+
+**Defense** (multiplayer)
+- Every robot now plays bump defense when it defends, except MadTown 1323, which still blocks shots with its
+  blocker. Before, the others shadowed and shoved shooters.
+- It covers whichever way out the opponent is actually using: when they shoot from (or come through) a trench it
+  goes to that trench instead of sitting on the bump.
+- It waits on the flat floor at the foot of the bump or just outside the trench mouth, not up on the ramp, and its
+  intake stays folded in the whole time it defends (a lowered intake was catching on the bump). A robot too tall for
+  the trench only takes opponents on at the trench mouth, never underneath the roof.
+- Tested bot against bot in a private room: guarding bumps and trenches, switching to the trench the opponent used.
+
+**Turrets shooting in their own zone**
+- From a distance with the intake pointing at the hub, the shots were hitting the robot's own intake. It now holds
+  fire and turns the intake sideways first. (Measured: 4414 made about half its long shots with the intake at the
+  hub, against about 70% with it sideways.)
+- Fixed my 2.2.4 change that slowly turned turrets' intake toward the neutral zone while a volley was going (that
+  pointed it at the hub). Now they hold their heading unless the intake is pointing at the hub, and they only run
+  the intake on the way out when it's clear of the shots.
+
+**Trench wedges**
+- Robots whose net-topped hopper gets too tall for the trench when full (4414 and others) could get stuck under a
+  trench roof for the rest of the match after filling up inside it. They now only collect down a trench lane what
+  keeps them under the roof, and if one does get wedged, it drops some fuel with the outtake until it fits and
+  drives out.
+
 ## 2.2.9 — 1 December 2026
 
 New **Difficulty** setting at the top of the panel's Options tab: **Rookie**, **Amateur**, **Pro** and **Max**.

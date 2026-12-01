@@ -78,6 +78,10 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 
 **Robots** (reads each robot's own setup from the game)
 - Intake always faces the fuel; shoots only from inside its own alliance zone.
+- Turrets never fire into their own intake: from a distance with the intake pointing at the hub they hold fire and
+  turn it sideways first (and they don't swing round to point the intake at the hub while a volley is going).
+- Robots whose net-topped hopper gets too tall for the trench when full (4414 and others) only collect down a trench
+  lane what keeps them under the roof, and if one ever does get wedged under it, it drops some fuel to get out.
 - Turrets shoot from anywhere in range and pass on the move. While they fire they drive as fast as the robot's own
   shoot-on-the-move rating allows (the game keeps full fire rate and leads the shots up to that speed), so robots
   like 1690 and 4414 barely slow down. They hold score down the whole time they're in range with fuel aboard, and
@@ -139,8 +143,12 @@ Keep the game tab visible while it plays — browsers slow down scripts in backg
 
 **Multiplayer**
 - Readies up by itself (never presses Start in a room).
-- Fills its hopper, then plays defense while its hub is off: keeps opponents in their zone, guards the bumps and
-  trenches, blocks shots with MadTown 1323 (not against robots too tall to block).
+- Fills its hopper, then plays defense while its hub is off. Every robot plays bump defense: it waits on the flat
+  floor at the foot of the bump (not up on the ramp) or just outside the trench mouth, whichever way out the opponent
+  is using (when they shoot from a trench it covers the trench, not the bump), and rams them back as they come
+  through. Its intake stays folded in so it can't catch on the bump. MadTown 1323 instead blocks shots with its
+  blocker (not against robots too tall to block). A robot that can't fit under a trench only takes them on at the
+  mouth.
 - *Defense only* and *Bump defense only* buttons. Backs off before pinning fouls and leaves climbers alone.
 
 ## Fair play
@@ -161,6 +169,7 @@ Full details for each version are in the [update log](CHANGELOG.md).
 
 | Version | What it added | |
 | --- | --- | --- |
+| 2.3.0 | Bump defense for every robot but MadTown, covers trench shooters; turrets don't shoot into their own intake; no more trench wedges with a full net top | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.3.0.user.js) |
 | 2.2.9 | Difficulty select: Rookie, Amateur, Pro, Max | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.9.user.js) |
 | 2.2.8 | Dumpers pass full loads in a normal volley; no more bulldozing piles against the other hub (and it clears them); graphs scaled to 1300 | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.8.user.js) |
 | 2.2.7 | Graphs tab: points curve against your best match, hopper, fuel per volley, recent matches | [install](https://github.com/tdizzy56/FRSIM-ai-by-claude/raw/main/versions/frsim-rebuilt-bot-v2.2.7.user.js) |

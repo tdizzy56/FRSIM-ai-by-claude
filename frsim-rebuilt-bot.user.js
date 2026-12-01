@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FRSim Rebuilt Learning Bot
 // @namespace    frsim-rebuilt-bot
-// @version      2.2.9
+// @version      2.3.0
 // @description  Drives your robot in FRSim Rebuilt and learns to score more fuel in each shift.
 // @match        https://rebuilt.frsim.com/*
 // @run-at       document-start
@@ -11,7 +11,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '2.2.9';
+  const VERSION = '2.3.0';
   const OTHER_COPY = window.__frsimBot && window.__frsimBot.version !== VERSION ? (window.__frsimBot.version || 'older') : null;
 
   // ---------------------------------------------------------------------------
@@ -611,13 +611,14 @@
   const held = new Set();
   const sendKey = (code, down) => {
     if (code === 'Space' && !down && B.spaceHold) down = true; // a turret mid-volley keeps score held (see spaceHold)
+    if (code === 'Space' && down && B.blockFire) down = false; // our intake is in the line of fire (see blockFire)
     if (down === held.has(code)) return;
     if (down) held.add(code); else held.delete(code);
     window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', {
       code, key: KEY_NAME[code] || code, bubbles: true, cancelable: true, shiftKey: code === 'ShiftLeft' && down,
     }));
   };
-  const releaseAll = () => { B.spaceHold = false; for (const k of [...held]) sendKey(k, false); };
+  const releaseAll = () => { B.spaceHold = false; B.blockFire = false; for (const k of [...held]) sendKey(k, false); };
   // a short press (used for toggles like the shot blocker); released on a later tick
   const taps = new Map();
   const tapKey = (code, now) => {
@@ -874,12 +875,16 @@
       offer(evalLine(x0, z0, dx, dz, pre, 1));
     }
     // 2b) down the trench lanes, from either end (fuel piles up under the trenches)
-    if (o.trench) for (const lz of [LANE_Z, -LANE_Z]) for (const sx2 of [1, -1]) for (const dir of [1, -1]) {
+    // (a robot whose net top gets too tall to fit under the roof only takes what keeps it under that fill)
+    const capAll = o.capLeft;
+    if (o.laneCap != null) o.capLeft = Math.min(o.capLeft, o.laneCap);
+    if (o.trench && o.capLeft >= 2) for (const lz of [LANE_Z, -LANE_Z]) for (const sx2 of [1, -1]) for (const dir of [1, -1]) {
       const x0 = sx2 * (dir === sx2 ? 0.9 : 4.95), z0 = lz, dx = dir * sx2 > 0 ? sx2 : -sx2;
       if (!runClear(x0, z0, o.hw, true)) continue;
       const pre = Math.hypot(x0 - me.x, z0 - me.z) / o.v + 0.5;
       offer(evalLine(x0, z0, dx, 0, pre, 1));
     }
+    o.capLeft = capAll;
     // 2c) along a hub-and-bump line (fuel gets shoved up against it and piles there): sideways runs just off it
     for (const [x0, z0, dz, bonus] of o.hubLines || []) {
       if (!runClear(x0, z0, o.hw)) continue;
@@ -1336,7 +1341,7 @@
     if (B.match && (B.match.team !== robot.team || B.match.alliance !== robot.alliance) &&
       (ph === 'pre' || ph === 'countdown' || (ph === 'auto' && (view.clock || 0) > 17))) { B.match = null; startMatch(view, robot); }
     if (B.match && B.match.diff !== diffKey() && B.match.diff !== 'mixed') B.match.diff = 'mixed'; // (changed mid-match: counts for nothing)
-    B.spaceHold = false; // (set again below once we know where we are)
+    B.spaceHold = false; B.blockFire = false; // (set again below once we know where we are)
     if (!B.match && PLAY_PHASES.includes(ph)) startMatch(view, robot);
     trackScore(view, robot);
 
@@ -1523,6 +1528,14 @@
     const timing = ourHubTiming(view, robot);
 
     // --- getting unstuck (learn from mistakes) ---
+    if (now < (B.trenchSpitUntil || 0) && fitsTrench(robot.team, rawHop / Math.max(1, capRaw)) === false && rawHop > 0) {
+      sendKey('Space', false);
+      drive(B.escapeDir ? B.escapeDir.x * 0.5 : 0, B.escapeDir ? B.escapeDir.z * 0.5 : 0, null, yaw, sx);
+      sendKey('KeyE', false); sendKey('ShiftLeft', false); sendKey('KeyQ', true); // (after drive: it lowers the intake by trenches)
+      B.mode = 'unsticking';
+      return;
+    }
+    if (held.has('KeyQ') && now >= (B.unjamUntil || 0)) sendKey('KeyQ', false);
     if (now < B.escapeUntil) {
       sendKey('Space', false);
       drive(B.escapeDir.x, B.escapeDir.z, null, yaw, sx);
@@ -1588,6 +1601,11 @@
         const side = Math.random() < 0.5 ? 1 : -1;
         B.escapeDir = { x: back.x * 0.7 - back.z * 0.7 * side, z: back.z * 0.7 + back.x * 0.7 * side };
         B.escapeUntil = now + 550;
+        // wedged in a trench because the hopper (a net top) grew too tall to fit under the roof: spit fuel out until it fits
+        const fillNow = (robot.hopperFuel || 0) / Math.max(1, robot.hopperCapacity || 1);
+        if (B.nearTrenchNow && Math.abs(me.z) > 2.8 && !fitsTrench(robot.team, fillNow)) {
+          B.trenchSpitUntil = now + 1400; B.note = 'Too tall for the trench with this much fuel — dropping some to get out';
+        }
         B.path = []; B.target = null; B.task = null;
       }
       B.lastPos = { x: me.x, z: me.z }; B.lastPosT = now;
@@ -1760,6 +1778,18 @@
       if (info.turretPlay && DIFF().sotm && fireWin && latchRange && (rawHop > 0 || now - (B.lastInAt || 0) < 500)) B.spaceLatchUntil = now + 350;
       B.spaceHold = info.turretPlay && fireWin && latchRange && now < (B.spaceLatchUntil || 0) && now >= (B.unjamUntil || 0);
     }
+    // A turret's shots leave over the top of the robot. From a distance (flatter shots) with the intake pointing at
+    // the hub, the fuel hits our own intake: no firing until the intake is turned sideways (~95° off the hub, where
+    // the shots also go in most often; turning more than that while firing costs accuracy).
+    const hubYawI = yawToFace(hub.x - me.x, hub.z - me.z, mouthSign); // the heading that points our intake at the hub
+    const intakeOffHub = Math.abs(wrap(yaw - hubYawI)); // 0 = intake straight at the hub
+    B.blockFire = info.turretPlay && info.turretHalfArc == null && inOurZone && dHubNow > 3.0 && intakeOffHub < 0.9;
+    const intakeAway = (dx, dz) => {
+      const a = wrap(hubYawI + 1.65), b = wrap(hubYawI - 1.65);
+      if (dx == null) return Math.abs(wrap(a - yaw)) <= Math.abs(wrap(b - yaw)) ? a : b; // (the nearer one)
+      const dot = (Y) => Math.cos(Y) * mouthSign * dx - Math.sin(Y) * mouthSign * dz;   // (the one facing (dx, dz))
+      return dot(a) >= dot(b) ? a : b;
+    };
     // AUTO: keep the preload, go fill up from the centre first, then shoot the whole load after each swipe
     // (each straight run through the centre ends by setting autoNeedShoot once the hopper is mostly full)
     if (hop === 0) { B.autoNeedShoot = false; B.topOffWorth = true; B.deadlineShoot = false; if (B.hadFuel) B.cycleStart = now; B.hadFuel = false; } else B.hadFuel = true; // a new cycle starts when we're empty
@@ -1918,9 +1948,10 @@
     if (defendNow) {
       B.task = null;
       sendKey('Space', false);
-      if (info.blocker) { sendKey('ShiftLeft', false); stow(true); } // the intake would also fold a blocker away
-      else intakeIdle();
+      sendKey('ShiftLeft', false); stow(true); // intake folded in: a lowered intake catches on the bump (and would fold a blocker away)
       const oppHub = hubOf(opp), os = allianceSign(opp);
+      // Bump defense is how every robot defends, except a shot blocker (MadTown 1323) against robots it can reach
+      const bumpStyle = bumpOnly || !info.blocker;
       // pick the most dangerous opponent: loaded, in range of their hub, already shooting
       let best = null, bestT = -1;
       for (const o of foes) {
@@ -1934,12 +1965,12 @@
         if (B.defTarget === o.id) t *= 1.4; // stick with who we're guarding
         if (t > bestT) { bestT = t; best = o; }
       }
-      if (bumpOnly) {
+      if (bumpStyle) {
         const crestX = os * Math.abs(HUB_X); // the bumps' crest lines up with their hub
         let bt = Infinity;
         for (const f of foes) {
           const fx = f.pos[0], fz = f.pos[2], fvx = (f.vel && f.vel[0]) || 0;
-          const lz = Math.sign(fz || 1) * clamp(Math.abs(fz), 0.85, 2.2);
+          const az = Math.abs(fz), lz = Math.sign(fz || 1) * (az < 2.6 ? clamp(az, 0.85, 2.2) : clamp(az, 3.0, 3.45)); // its bump, or its trench
           let d = Math.hypot(fx - crestX, fz - lz) - Math.sign(crestX - fx) * fvx * 0.8; // heading for it = closer
           if (B.defTarget === f.id) d -= 0.5;
           if (d < bt) { bt = d; best = f; }
@@ -2009,8 +2040,12 @@
         const committed = Math.abs(Math.abs(ox) - crest) < 3.0;
         if (B.lane && !committed) L = B.lane;
         B.lane = L;
-        const home = { x: os * (L.kind === 'trench' ? crest - 1.05 : crest - 0.45), z: L.z };
-        const threat = atLane(ox, oz) && dO < 1.9;
+        // wait on the flat floor at the foot of the bump, or just outside the trench mouth (up on the ramp the robot
+        // tips and its intake catches; under a trench roof a tall robot gets wedged)
+        const footX = 3.048 - info.halfW - 0.18;
+        const home = { x: os * footX, z: L.kind === 'trench' ? Math.sign(L.z) * Math.min(Math.abs(L.z), FIELD.halfZ - info.halfW - 0.1) : L.z };
+        const canEnter = L.kind !== 'trench' || !B.noTrench;
+        const threat = atLane(ox, oz) && dO < 1.9 && (canEnter || Math.abs(Math.abs(ox) - footX) < 0.8); // (a trench we can't fit: only take them on at the mouth)
         if (threat && now > (B.ramCooldownUntil || 0)) {
           if (!B.ramSince) B.ramSince = now;
           if (now - B.ramSince > 2500) { B.ramCooldownUntil = now + 900; B.ramSince = 0; } // reset to the spot
@@ -2034,7 +2069,7 @@
         B.mode = 'backing off';
         vx = (me.x - ox) / (dO || 1) * 0.8; vz = (me.z - oz) / (dO || 1) * 0.8;
         if (robot.state === 'BLOCKING') tapKey('KeyX', now);
-      } else if (bumpOnly) {
+      } else if (bumpStyle) {
         if (robot.state === 'BLOCKING') tapKey('KeyX', now);
         // push them back the way they came: empty ones back into their zone, loaded ones back out
         guardLane(Math.abs(ovx) > 0.3 ? -Math.sign(ovx) : ((o.hopperFuel || 0) > 2 ? -os : os));
@@ -2252,7 +2287,8 @@
             stow(false);
           }
           axis('fwd', 0, 'KeyW', 'KeyS'); axis('side', 0, 'KeyD', 'KeyA'); axis('rot', 0, 'KeyJ', 'KeyL');
-          { const ty = turretChassisYaw(hub.x, hub.z); if (ty != null) drive(0, 0, ty, yaw, sx); } // limited turret: point its swing at the hub
+          { const ty = turretChassisYaw(hub.x, hub.z); if (ty != null) drive(0, 0, ty, yaw, sx); // limited turret: point its swing at the hub
+            else if (B.blockFire) drive(0, 0, intakeAway(), yaw, sx); }                         // intake in the line of fire: turn it away
           // Get ready for the trip out while the volley goes: creep toward the bump we'll leave over (staying in our
           // zone and a comfortable distance from the hub); turrets also turn the intake slowly toward the neutral zone.
           // If the shots stop while we creep (some shooters only fire standing still), stop creeping for this volley.
@@ -2261,6 +2297,7 @@
             const side = me.z >= 0 ? 1 : -1, bx = -s * 1.2, bz = side * 1.85, bl = Math.hypot(bx, bz);
             const rr = info.minShot + 0.25, ex0 = { x: hub.x + (bx / bl) * rr, z: hub.z + (bz / bl) * rr };
             const ex = ex0.x - me.x, ez = ex0.z - me.z, ed = Math.hypot(ex, ez);
+            let cvx = 0, cvz = 0;
             if (!B.creepOff && ed > 0.25 && (ex0.x - wallX) * inward < ZONE_DEPTH - 0.6) {
               // turrets that shoot on the move roll there properly, timed to arrive about when the hopper's empty
               // (never faster than they can shoot at); everyone else just creeps
@@ -2269,13 +2306,15 @@
                 const fr = (cfg && cfg.shooter && cfg.shooter.fireRate) || 12, tEmpty = Math.max(0.5, rawHop / fr);
                 c = clamp((ed / tEmpty) / (info.feelMax * info.aimScale), 0.12, shotSpeedFrac);
               }
-              axis('fwd', (ex / ed) * c * sx, 'KeyW', 'KeyS'); axis('side', (ez / ed) * c * sx, 'KeyD', 'KeyA');
-              if (info.moveShoot && !turretWiggle && !turretHold) { sendKey('KeyE', false); sendKey('ShiftLeft', true); } // scoop up anything on the way
+              cvx = (ex / ed) * c; cvz = (ez / ed) * c;
+              // scoop up anything on the way, but only with the intake well clear of the shots
+              if (info.moveShoot && !turretWiggle && !turretHold && intakeOffHub > 1.2) { sendKey('KeyE', false); sendKey('ShiftLeft', true); }
             }
-            if (info.turretPlay && info.turretHalfArc == null) { // turn the intake toward the neutral zone, slowly
-              const out = yawToFace(inward, 0, mouthSign), e2 = wrap(out - yaw);
-              if (Math.abs(e2) > 0.15) drive(0, 0, wrap(yaw + clamp(e2, -0.2, 0.2)), yaw, sx);
-            }
+            // full-circle turrets with the intake pointing at the hub: turn it sideways, toward the way out (the shots
+            // would hit it); otherwise hold the heading (turning while firing costs accuracy)
+            const outYaw = info.turretPlay && info.turretHalfArc == null && intakeOffHub < 1.2 ? intakeAway(inward, 0) : null;
+            if (outYaw != null && Math.abs(wrap(outYaw - yaw)) > 0.15) drive(cvx, cvz, wrap(yaw + clamp(wrap(outYaw - yaw), -0.35, 0.35)), yaw, sx);
+            else { axis('fwd', cvx * sx, 'KeyW', 'KeyS'); axis('side', cvz * sx, 'KeyD', 'KeyA'); }
           }
           setLid(false); // lid down while shooting: it feeds the shooter faster
           if (!info.turretPlay && speed > 0.7) { // came in fast: brake rather than coast past the spot
@@ -2331,7 +2370,7 @@
         sendKey('Space', true);
         stow(false);
         B.mode = 'shooting on the move';
-        { const ty = turretChassisYaw(hub.x, hub.z); if (ty != null) wantYaw = ty; }
+        { const ty = turretChassisYaw(hub.x, hub.z); if (ty != null) wantYaw = ty; else if (B.blockFire) wantYaw = intakeAway(); }
         setLid(false);
       } else {
         sendKey('Space', false);
@@ -2415,6 +2454,7 @@
           const o = {
             hw: info.halfW, mouth: info.mouthHalf, reach: info.mouthReach, v, yaw, mouthSign, trench: !B.noTrench,
             capLeft: Math.max(1, cap - rawHop),
+            laneCap: TRENCH_OK_FULL.has(robot.team) ? null : Math.floor(capRaw * 0.55) - rawHop, // (net tops: stay under the trench roof)
             // seconds from the end of a run back to where we can shoot (just inside our zone, beside the hub)
             back: shootNext ? (x, z) => {
               const dIn = Math.max(0, (x - wallX) * inward - (ZONE_DEPTH - 0.62));
